@@ -111,6 +111,7 @@ events.on("settings_changed", start)
 local texts = require("src.texts")
 events.on("frame", function()
   core.decode_augments()
+  lac.frame()
   texts.frame()
   if not started and main_job() and main_job() ~= 0 then
     gs.sub = game.player().sub_job
@@ -138,6 +139,8 @@ end)
 
 commands.register("gs", function(...) gs.command({ ... }) end)
 commands.register("lac", function(...) lac.command({ ... }) end)
+commands.register("gcdisplay", function() lac.display_command() end)
+events.on("unload", function() lac.unload() end)
 commands.register("ac", function(...) acxml.command({ ... }) end)
 -- /sc is the game's (search comment) until a Spellcast file is loaded; then the typed filter takes it.
 commands.register("spellcast", function(...) spellcast.command({ ... }) end)

@@ -9,7 +9,7 @@ local LAC = names.LAC
 
 local M = {}
 
-local env, profile
+local env, profile, display
 M.file = nil
 local buffer, interim = {}, {}
 local current = "N/A"
@@ -450,18 +450,32 @@ local function make_env()
   e.gSettings = defaults()
   e.gState = {}
   e.AshitaCore = make_ashitacore(function(cmd) run_command(cmd) end)
-  e.ashita = { events = { register = function() end, unregister = function() end },
+  display = require("src.ashita_display").new(say)
+  e.ashita = { events = display.events,
     tasks = { once = function(delay, f) timer.after(delay or 0, f) end } }
   e.coroutine = setmetatable({ sleep = function(s) sleep(s) end }, { __index = coroutine })
+  local modules, loading = { fonts = display.fonts }, {}
   e.require = function(name)
-    local v = M.load_file(tostring(name):gsub("%.", "/"))
-    return v
+    assert(type(name) == "string", "module name must be a string")
+    local key = name:gsub("\\", "/"):gsub("%.lua$", "")
+    key = key:gsub("%.", "/")
+    if modules[key] ~= nil then return modules[key] end
+    if loading[key] then error("circular module dependency: " .. name, 2) end
+    loading[key] = true
+    local ok, value = pcall(M.load_file, key)
+    loading[key] = nil
+    if not ok then error(value, 2) end
+    if value == nil then error("could not load module: " .. name, 2) end
+    modules[key] = value
+    return value
   end
   return e
 end
 
 function M.unload()
   if profile then call("OnUnload") end
+  if display then display.clear() end
+  display = nil
   env, profile, M.file, action, buffer, interim, lock, delayed = nil, nil, nil, nil, {}, {}, nil, nil
 end
 
@@ -471,16 +485,16 @@ function M.load(path)
   local source = fs.read(path)
   if type(source) ~= "string" then
     say("could not load " .. path .. ": file not found")
-    env = nil
+    M.unload()
     return false
   end
   local chunk, err = load(source, "@" .. path, "t", env)
-  if not chunk then say("could not load " .. path .. ": " .. tostring(err)) env = nil return false end
+  if not chunk then say("could not load " .. path .. ": " .. tostring(err)) M.unload() return false end
   local ok, p = pcall(chunk)
-  if not ok then say("could not load " .. path .. ": " .. tostring(p)) env = nil return false end
+  if not ok then say("could not load " .. path .. ": " .. tostring(p)) M.unload() return false end
   if type(p) ~= "table" then
     say("could not load " .. path .. ": profile must return a table (got " .. type(p) .. ")")
-    env = nil
+    M.unload()
     return false
   end
   profile, M.file = p, path
@@ -494,6 +508,14 @@ function M.load(path)
 end
 
 function M.loaded() return profile ~= nil end
+
+function M.frame()
+  if profile and display then display.frame() end
+end
+
+function M.display_command()
+  if profile and display then display.command("/gcdisplay") end
+end
 
 -- The item names the loaded profile's sets hold.
 function M.gear_names() return type(profile) == "table" and core.set_names(profile.Sets, slot_of) or {} end

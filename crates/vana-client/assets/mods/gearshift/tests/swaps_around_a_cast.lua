@@ -155,3 +155,49 @@ FILES["ashitacast/Tester_100/Compat.lua"] = [=[
 assert(lac.load("ashitacast/Tester_100/Compat.lua"))
 assert(table.concat(said, " | "):find("[Compatibility] loaded", 1, true))
 lac.unload()
+
+
+-- GCDisplay-style font object, colour runs and command lifecycle.
+local rendered = {}
+hud = { text = function(id, spec) rendered[id] = spec end,
+  rect = function(id, spec) rendered[id] = spec end,
+  remove = function(id) rendered[id] = nil end,
+  screen = function() return { width = 1000, height = 800, ui_scale = 1 } end,
+  bounds = function(id)
+    local d = rendered[id]
+    return d and d.text and { w = #d.text * 10, h = 18 * d.size }
+  end }
+FILES["ashitacast/Tester_100/common/Once.lua"] = [[return {}]]
+FILES["ashitacast/Tester_100/Display.lua"] = [=[
+  local a = require("common/Once")
+  assert(a == require("common.Once"))
+  local fonts = require("fonts")
+  local font = fonts.new(T{visible = true, position_x = 30, position_y = 40})
+  ashita.events.register("d3d_present", "display", function()
+    font.text = "|cFF00FF00|Enabled|r"
+  end)
+  ashita.events.register("command", "toggle", function(e)
+    if e.command:args()[1] == "/gcdisplay" then font.visible = not font.visible end
+  end)
+  return {}
+]=]
+assert(lac.load("ashitacast/Tester_100/Display.lua"))
+lac.frame()
+require("src.texts").frame()
+local found = false
+for _, spec in pairs(rendered) do
+  if spec.text == "Enabled" then
+    assert(spec.colour[1] == 0 and spec.colour[2] == 255 and spec.colour[3] == 0)
+    found = true
+  end
+end
+assert(found)
+lac.display_command()
+require("src.texts").frame()
+assert(next(rendered) == nil)
+lac.display_command()
+lac.frame()
+require("src.texts").frame()
+assert(next(rendered) ~= nil)
+lac.unload()
+assert(next(rendered) == nil)
