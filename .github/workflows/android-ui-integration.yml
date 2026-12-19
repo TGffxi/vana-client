@@ -52,3 +52,10 @@ jobs:
         env:
           VANA_MOD_TEST: vc-vanagear
         run: cargo test -p vana-client --profile ci-test --locked mod_tests -- --nocapture
+
+      - name: Selective addon regressions
+        run: |
+          for mod in gearshift hotbar completion-log key-commands retail-macros; do
+            find "crates/vana-client/assets/mods/$mod" -name '*.lua' -print0 | xargs -0 -r -n1 luac5.4 -p
+            VANA_MOD_TEST="$mod" cargo test -p vana-client --profile ci-test --locked mod_tests -- --nocapture
+          done
