@@ -657,3 +657,22 @@ FILES["ashitacast/Tester_100/UnavailableStatus.lua"] = [[
 ]]
 assert(lac.load("ashitacast/Tester_100/UnavailableStatus.lua"), table.concat(said, " | "))
 lac.unload()
+
+
+-- Recast views use the original 60-Hz units, with no fabricated shared-ability name.
+local recast_adapter = require("src.ashita_recast")
+local recast_state = {spells={[1]=1.25},abilities={[0]=30,[42]=2.5,[9]=0}}
+local abilities = {600,601}
+local records = {[600]={id=600,name="One",recast_id=42},[601]={id=601,name="Two",recast_id=9}}
+local view = recast_adapter.new({recasts=function() return recast_state end,
+  abilities=function() return abilities end},{ability=function(id) return records[id] end})
+assert(view:GetSpellTimer(1) == 75 and view:GetSpellTimer(2) == 0)
+assert(view:GetAbilityTimerId(0) == 0 and view:GetAbilityTimer(0) == 1800)
+assert(view:GetAbilityTimerId(1) == 9 and view:GetAbilityTimer(1) == 0)
+assert(view:GetAbilityTimerId(2) == 42 and view:GetAbilityTimer(2) == 150)
+assert(view:GetAbilityTimerId(32) == nil)
+assert(view.ability_by_timer(42).name == "One")
+records[601].recast_id = 42
+assert(view.ability_by_timer(42) == nil)
+recast_state = nil
+assert(view:GetSpellTimer(1) == nil and view:GetAbilityTimer(0) == nil)

@@ -519,12 +519,17 @@ local function make_ashitacore(run_command)
       return item_view(bag, slot)
     end,
   }
+  local recast = require("src.ashita_recast").new(game, res)
   local memory = obj({ GetPlayer = function() return obj(player) end, GetParty = function() return party end,
-    GetInventory = function() return inventory end })
+    GetInventory = function() return inventory end, GetRecast = function() return recast end })
   local resources = {
     GetItemById = function(_, id) return resource_view(res.item(id), "item", id) end,
     GetSpellById = function(_, id) return resource_view(res.spell(id), "spell", id) end,
     GetAbilityById = function(_, id) return resource_view(res.ability(id), "ability", id) end,
+    GetAbilityByTimerId = function(_, id)
+      local ability = recast.ability_by_timer(id)
+      return ability and resource_view(ability, "ability", ability.id)
+    end,
     GetString = function(_, category, id)
       if category == "jobs.names_abbr" then return res.job(id) or "?" end
       error("Unsupported resource string category: " .. tostring(category), 2)

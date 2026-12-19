@@ -176,3 +176,8 @@ Imported profiles can read bag capacities, occupied slot counts and items throug
 ### Consistent resource data and unavailable methods
 
 Action resources use the same read-only compatibility view as explicit resource lookups, retaining native keys while providing conventional Ashita field names. Projected post-cast MP remains unknown if the MP or spell cost is unavailable. Unsupported methods on compatibility objects report an explicit error instead of returning a fabricated zero. This change can reveal previously hidden gaps in imported profiles; those gaps should be fixed against documented native state, not silent placeholders.
+
+
+### Read-only recast adapter
+
+The imported Ashita recast interface exposes spell timers and a virtual 32-slot ability timer view. Timer values are in 1/60-second units, rounded upward to avoid representing a positive remainder as zero. Slot zero is reserved for timer ID zero; other known recast IDs are sorted and limited to 31 slots. Native ordering is not available. GetAbilityByTimerId returns a resource only when the currently known abilities identify a unique match; shared recasts are ambiguous and return nil. No action scheduling or raw memory access is implemented here.
