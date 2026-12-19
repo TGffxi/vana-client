@@ -1,4 +1,4 @@
-# Versioned Android releases for the TGffxi fork. The Android branch's version file is the release trigger.
+# Versioned Android releases. A version bump or explicit signed-release request triggers publication.
 name: Android
 
 on:
@@ -6,7 +6,7 @@ on:
     branches: [android]
     paths:
       - android/release-version.txt
-      - .github/workflows/android.yml
+      - android/release-request.txt
   workflow_dispatch:
 
 permissions:
@@ -46,6 +46,9 @@ jobs:
             echo "Missing permanent Android release keystore in Actions secrets. No debug-signed APK will be published."
             exit 1
           fi
+          cert="$(sed -n 's/^certificate_sha256=//p' android/release-request.txt)"
+          [[ "$cert" =~ ^[0-9a-f]{64}$ ]] || { echo "Missing or invalid pinned signing certificate"; exit 1; }
+          echo "certificate=$cert" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=$ver" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v4
@@ -104,11 +107,16 @@ jobs:
       - name: Verify package identity, version and APK signature
         env:
           EXPECTED_VERSION: ${{ steps.version.outputs.version }}
+          EXPECTED_CERTIFICATE: ${{ steps.version.outputs.certificate }}
         run: |
           set -euo pipefail
           apk=target/assets/vana-client-android-aarch64.apk
           bt="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
-          "$bt/apksigner" verify --verbose --print-certs "$apk"
+          report="$("$bt/apksigner" verify --verbose --print-certs "$apk")"
+          printf '%s\n' "$report"
+          actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<<"$report" | tr '[:upper:]' '[:lower:]')"
+          [[ "$actual" == "$EXPECTED_CERTIFICATE" ]] || { echo "Signing certificate changed; refusing release"; exit 1; }
+          [[ "$(grep -cE '^Signer #[0-9]+ certificate SHA-256 digest: ' <<<"$report")" == 1 ]] || { echo "Expected exactly one signer"; exit 1; }
           badging="$("$bt/aapt" dump badging "$apk")"
           grep -F "package: name='org.vanaclient.tgffxi'" <<<"$badging"
           grep -F "versionName='$EXPECTED_VERSION'" <<<"$badging"

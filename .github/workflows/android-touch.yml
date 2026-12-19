@@ -5,6 +5,7 @@ on:
     paths:
       - 'crates/vana-client/assets/touch-controls/**'
       - '.github/workflows/android-touch.yml'
+      - 'android/setup-fork-release.sh'
   workflow_dispatch:
 permissions:
   contents: read

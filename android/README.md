@@ -79,3 +79,7 @@ The title screen Update checks `TGffxi/vana-client` for the latest Android relea
 The `android` and `android-clean` branches sit directly on clean upstream `lenonk/master` with the Android build/runtime stack (vendored `winit`/`unrar` + Gradle, Android platform/lobby/ANR/font fixes, and bundled `touch-controls`).
 
 The experimental `ui-rework` / `akreao` UI and graphics changes are **optional** and are intentionally omitted here so future `lenonk/master` rebases (`git rebase lenonk/master`) stay clean without experimental UI/graphics changes.
+
+## One-time TGffxi release signing
+
+Run `bash android/setup-fork-release.sh` locally (Termux or a machine with GitHub CLI and Java). The script creates or reuses the permanent signing key in a private local directory, uploads encrypted GitHub Actions secrets via `gh secret set`, then creates an explicit release request on the Android branch. It refuses to generate a replacement when signing material already exists remotely. Back up the entire private signing directory securely, including its password file. Never commit or share the private key or password. The request stores only the public certificate SHA-256 and a unique request identifier; the release workflow verifies the APK against that certificate. Changing workflow code alone does not start a release. A new version or explicit request triggers it.
