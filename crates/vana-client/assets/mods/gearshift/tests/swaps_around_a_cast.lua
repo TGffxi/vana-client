@@ -511,3 +511,55 @@ lac.tick()
 assert(said[#said]:find("stationary", 1, true))
 lac.unload()
 game.player, game.party = original_player, original_party
+
+
+-- Documented LuAshitacast status fields: no guessed resistance or job level.
+local old_player, old_party, old_target, old_jobs, old_stats = game.player, game.party, game.target, game.jobs, game.stats
+local selected = { id = 101 }
+local party_members = {{slot=0,party=0,id=100,name="Tester"},
+  {slot=2,party=0,id=101,name="Friend"},
+  {slot=6,party=1,id=102,name="Alliance"}}
+game.party = function() return party_members end
+game.target = function() return selected end
+game.jobs = function() return {levels={[3]=99,[4]=75}} end
+game.stats = function() return {attack=123,defense=456,resist={1,2,3,4,5,6,7,8}} end
+FILES["ashitacast/Tester_100/StatusFields.lua"] = [[
+  local p = gData.GetPlayer()
+  assert(p.MainJobLevel == 99 and p.MainJobSync == 75)
+  assert(p.SubJobLevel == 75 and p.SubJobSync == 37)
+  local stats = gData.GetEquipScreen()
+  assert(stats.Attack == 123 and stats.Defense == 456)
+  assert(stats.FireResistance == 1 and stats.IceResistance == 2 and stats.WindResistance == 3)
+  assert(stats.EarthResistance == 4 and stats.LightningResistance == 5 and stats.WaterResistance == 6)
+  assert(stats.LightResistance == 7 and stats.DarkResistance == 8)
+  local player = AshitaCore:GetMemoryManager():GetPlayer()
+  assert(player:GetHPMax() == 900 and player:GetMPMax() == 500 and player:GetJobLevel(3) == 99)
+  assert(gData.GetEntity(999) == nil)
+  local party = gData.GetParty()
+  local alliance = gData.GetAlliance()
+  assert(party.Count == 2 and party.InParty and party.Target and not party.ActionTarget)
+  assert(alliance.Count == 3 and alliance.InAlly and alliance.Target)
+  return {
+    HandleDefault = function()
+      local a, b = gData.GetParty(), gData.GetAlliance()
+      print(tostring(a.Target) .. "|" .. tostring(b.Target))
+    end,
+  }
+]]
+assert(lac.load("ashitacast/Tester_100/StatusFields.lua"))
+selected = {id=102}
+lac.tick()
+assert(said[#said]:find("false|true", 1, true))
+selected = nil
+lac.tick()
+assert(said[#said]:find("false|false", 1, true))
+lac.unload()
+game.stats = function() return nil end
+FILES["ashitacast/Tester_100/UnknownStats.lua"] = [[
+  local s = gData.GetEquipScreen()
+  assert(s.Attack == nil and s.FireResistance == nil)
+  return {}
+]]
+assert(lac.load("ashitacast/Tester_100/UnknownStats.lua"))
+lac.unload()
+game.player, game.party, game.target, game.jobs, game.stats = old_player, old_party, old_target, old_jobs, old_stats

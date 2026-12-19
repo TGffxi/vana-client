@@ -156,3 +156,8 @@ Existing profile declarations such as `/alias /dt /lac fwd dt` and `/alias /mh /
 ### LuAshitacast movement state
 
 `gData.GetPlayer().IsMoving` is sampled from horizontal position changes on the profile update (approximately every 0.4 seconds), with a small threshold against coordinate noise. Multiple calls in one update agree. A reload or zone change resets the baseline; standing still returns false. This lets imported profiles choose their normal movement and idle equipment. `AshitaCore:GetMemoryManager():GetParty():GetMemberName(slot)` resolves the local player or a party/alliance slot, returning an empty string for an unused slot.
+
+
+### LuAshitacast status data contract
+
+The native adapter now exposes the documented equipment-screen fields (attack, defense, all eight elemental resistances), distinct unsynced job levels from the character's job list and synced levels from the current player state, group target and action-target flags, and alliance membership even in small alliances. Missing entities return nil. Unknown equipment-screen values stay nil rather than looking like genuine zero stats. If the job list is not yet received, the displayed level is used as a fallback. Group counts follow the documented distinction between the local party and the entire alliance. Resource table parity, pet-action details, raw Ashita memory APIs and exact effect potency are not claimed to be complete.

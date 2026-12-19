@@ -331,7 +331,7 @@ local function make_gdata()
     for _, e in ipairs(game.entities() or {}) do if e.index == index then return entity_table(e) end end
     local me = game.player()
     if me.index == index then return entity_table(game.entity(me.id)) end
-    return {}
+    return nil
   end
   d.GetTarget = function() return entity_table(game.target()) end
   d.GetBuffCount = function(b)
@@ -361,6 +361,14 @@ local function make_gdata()
     end
     return out
   end
+  d.GetEquipScreen = function()
+    local stats = game.stats() or {}
+    local r = stats.resist or {}
+    return { Attack = stats.attack, Defense = stats.defense,
+      FireResistance = r[1], IceResistance = r[2], WindResistance = r[3],
+      EarthResistance = r[4], LightningResistance = r[5], WaterResistance = r[6],
+      LightResistance = r[7], DarkResistance = r[8] }
+  end
   d.GetPet = function()
     local e = game.entity_by_tag("pet")
     if not e or (e.hpp or 0) == 0 then return nil end
@@ -371,20 +379,40 @@ local function make_gdata()
   d.GetPetAction = function() return pet_action end
   d.GetPlayer = function()
     local p = game.player()
+    local jobs = type(game.jobs) == "function" and game.jobs() or {}
+    local levels = jobs.levels or {}
     return { HP = p.hp, MaxHP = p.hp_max, HPP = p.hpp, MP = p.mp, MaxMP = p.mp_max, MPP = p.mpp, TP = p.tp,
       Name = p.name, Status = LAC.STATUS[p.status] or "Unknown", MainJob = res.job(p.main_job or 0),
-      SubJob = res.job(p.sub_job or 0), MainJobLevel = p.main_level, SubJobLevel = p.sub_level,
+      SubJob = res.job(p.sub_job or 0), MainJobLevel = levels[p.main_job] or p.main_level,
+      SubJobLevel = levels[p.sub_job] or p.sub_level,
       MainJobSync = p.main_level, SubJobSync = p.sub_level, IsMoving = moving }
   end
-  d.GetParty = function()
-    local n = 0
-    for _, m in ipairs(game.party() or {}) do if m.party == 0 then n = n + 1 end end
-    return { Count = n, InParty = n > 1 }
+  local function group_state(alliance)
+    local p = game.player()
+    local target = game.target()
+    local action_id = action and action.act.target
+    local out = { Count = 0, Target = false, ActionTarget = false }
+    local other_party = false
+    for _, member in ipairs(game.party() or {}) do
+      local own_party = member.party == 0 or (member.party == nil and member.slot and member.slot < 6)
+      if not own_party then other_party = true end
+      if alliance or own_party then
+        out.Count = out.Count + 1
+        if target and target.id == member.id then out.Target = true end
+        if action_id and action_id == member.id then out.ActionTarget = true end
+      end
+    end
+    -- The documented native party list normally includes the local player.
+    if out.Count == 0 and p.id then
+      out.Count = 1
+      out.Target = target ~= nil and target.id == p.id
+      out.ActionTarget = action_id ~= nil and action_id == p.id
+    end
+    if alliance then out.InAlly = other_party else out.InParty = out.Count > 1 end
+    return out
   end
-  d.GetAlliance = function()
-    local n = #(game.party() or {})
-    return { Count = n, InAlly = n > 6 }
-  end
+  d.GetParty = function() return group_state(false) end
+  d.GetAlliance = function() return group_state(true) end
   d.GetEquipSlot = function(s) local id = slot_of(s) return id and id + 1 or 0 end
   return d
 end
@@ -398,6 +426,12 @@ local function make_ashitacore(run_command)
     GetSubJobLevel = function() return game.player().sub_level end,
     GetHPPercent = function() return game.player().hpp end,
     GetMPPercent = function() return game.player().mpp end,
+    GetHPMax = function() return game.player().hp_max end,
+    GetMPMax = function() return game.player().mp_max end,
+    GetJobLevel = function(_, id)
+      local j = type(game.jobs) == "function" and game.jobs() or {}
+      return (j.levels or {})[id]
+    end,
     GetAttack = function() local s = game.stats() return s and s.attack or 0 end,
     GetDefense = function() local s = game.stats() return s and s.defense or 0 end,
   }
