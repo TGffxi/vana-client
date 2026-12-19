@@ -1024,6 +1024,18 @@ impl Host {
         if self.vms.iter().any(|v| v.manifest.id == m.id) {
             return Err(format!("{} is already loaded", m.id));
         }
+        // Both gear engines own the same equipment lifecycle and command names.
+        // Keep both installed, but never start two simultaneously.
+        let other_gear = match m.id.as_str() {
+            "gearshift" => Some("vc-vanagear"),
+            "vc-vanagear" => Some("gearshift"),
+            _ => None,
+        };
+        if let Some(other) = other_gear
+            && self.vms.iter().any(|v| v.manifest.id == other)
+        {
+            return Err(format!("{} conflicts with {other}; unload {other} before switching gear engines", m.id));
+        }
         let data = data_dir().join(&m.id);
         let char_file = Self::char_file(w);
         if m.id == "regime"
@@ -4053,6 +4065,22 @@ mod tests {
         assert_eq!(host.named("the-id"), Some(0));
         assert_eq!(host.named("other"), None);
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Gearshift and VanaGear are alternative engines, not two simultaneous equipment owners.
+    #[test]
+    fn gear_engines_are_mutually_exclusive() {
+        for (running, requested) in [("gearshift", "vc-vanagear"), ("vc-vanagear", "gearshift")] {
+            let mut host = Host::default();
+            let dir = PathBuf::from(".");
+            let m = manifest::Manifest { id: running.into(), ..Default::default() };
+            host.vms.push(Vm::new(m, dir.clone(), vm::Source::Dir(dir.clone())).unwrap());
+            let m = manifest::Manifest { id: requested.into(), ..Default::default() };
+            let err = host.load_with(None, m, dir.clone(), vm::Source::Dir(dir)).unwrap_err();
+            assert!(err.contains("conflicts with") && err.contains(running), "{err}");
+            assert_eq!(host.vms.len(), 1);
+            assert_eq!(host.vms[0].manifest.id, running);
+        }
     }
 
     /// A mod turned on outside the mod phase waits for it: queued once, loaded there (a failure reported), skipped if it

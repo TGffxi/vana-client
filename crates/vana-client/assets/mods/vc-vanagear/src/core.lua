@@ -182,10 +182,12 @@ end
 function M.piece_fits(cur, w, items, opt)
   if not cur then return false end
   local r = M.record(cur.id)
-  local ext = ext_for(cur, items, opt and opt.owned)
   local log = opt and opt.log_names
-  return named(r, w.name, log) and (not w.bag or w.bag == cur.bag) and M.augments_match(ext, w.augments, cur.id)
-    and (not w.test or w.test(ext))
+  if not named(r, w.name, log) or (w.bag and w.bag ~= cur.bag) then return false end
+  -- Name and bag checks need no item details. Read extdata only for an augment or custom predicate.
+  if (not w.augments or #w.augments == 0) and not w.test then return true end
+  local ext = ext_for(cur, items, opt and opt.owned)
+  return M.augments_match(ext, w.augments, cur.id) and (not w.test or w.test(ext))
 end
 
 -- Whether what is on the character now matches `wants` (not optimistic in-flight sends).
@@ -238,9 +240,7 @@ function M.resolve(wants, opt)
     if w.remove then return pend.index == 0 end
     if pend.index == 0 then return false end
     local r = M.record(pend.id)
-    local ext = ext_at(items, pend.bag, pend.index)
-    return named(r, w.name, opt.log_names) and M.augments_match(ext, w.augments, pend.id)
-      and (not w.test or w.test(ext))
+    return M.piece_fits(pend, w, items, opt)
   end
   for slot, w in pairs(wants) do
     local cur = worn[slot]
@@ -262,11 +262,10 @@ function M.resolve(wants, opt)
   end
   if next(left) and opt.owned then
     for slot, w in pairs(left) do
-      local want_name = (w.name or ""):lower()
       for _, o in ipairs(opt.owned) do
-        if (o.name or ""):lower() == want_name and not used[key(o.bag, o.index)] then
+        if (not w.bag or w.bag == o.bag) and not used[key(o.bag, o.index)] then
           local r = M.record(o.id)
-          if wearable(r, slot, p) and M.augments_match(o.extdata, w.augments, o.id)
+          if named(r, w.name, opt.log_names) and wearable(r, slot, p) and M.augments_match(o.extdata, w.augments, o.id)
             and (not w.test or w.test(o.extdata)) then
             out[#out + 1] = { slot = slot, bag = o.bag, index = o.index, id = o.id, priority = w.priority or 0 }
             used[key(o.bag, o.index)] = true
