@@ -265,6 +265,31 @@ end
 
 -- ---- gData ----
 
+-- Present both native fields and the conventional Ashita resource names.
+-- Only map values whose meaning is documented; no fabricated resource fields.
+local function resource_view(r, kind, id)
+  if type(r) ~= "table" then return nil end
+  local out = {}
+  for k, v in pairs(r) do out[k] = v end
+  out.Id = r.id or id
+  if r.name then out.Name = { [1] = r.name } end
+  if r.description then out.Description = { [1] = r.description } end
+  out.Targets = r.targets
+  out.Skill = r.skill
+  if kind == "item" then
+    out.Flags, out.StackSize, out.Type = r.flags, r.stack, r.type
+    out.Level, out.Slots, out.Races, out.Jobs = r.level, r.slots, r.races, r.jobs
+    out.Damage, out.Delay = r.damage, r.delay
+  elseif kind == "spell" then
+    out.Index, out.Type, out.Element, out.ManaCost = r.id or id, r.kind, r.element, r.mp
+    out.CastTime = r.cast_time and r.cast_time * 4
+    out.RecastDelay = r.recast and r.recast * 4
+  elseif kind == "ability" then
+    out.Type, out.RecastTimerId = r.kind, r.recast_id
+  end
+  return out
+end
+
 local function entity_table(e)
   if not e then return nil end
   local t = "Unknown"
@@ -357,7 +382,7 @@ local function make_gdata()
     local out = {}
     for s, w in pairs(core.worn()) do
       local r = core.record(w.id)
-      out[LAC.SLOTS[s + 1]] = { Container = w.bag, Item = { Id = w.id, Index = w.index }, Name = r and r.name, Resource = r }
+      out[LAC.SLOTS[s + 1]] = { Container = w.bag, Item = { Id = w.id, Index = w.index }, Name = r and r.name, Resource = resource_view(r, "item", w.id) }
     end
     return out
   end
@@ -432,22 +457,40 @@ local function make_ashitacore(run_command)
       local j = type(game.jobs) == "function" and game.jobs() or {}
       return (j.levels or {})[id]
     end,
-    GetAttack = function() local s = game.stats() return s and s.attack or 0 end,
-    GetDefense = function() local s = game.stats() return s and s.defense or 0 end,
+    GetAttack = function() local s = game.stats() return s and s.attack end,
+    GetDefense = function() local s = game.stats() return s and s.defense end,
+    GetJobPointsSpent = function(_, id)
+      local all = type(game.job_points) == "function" and game.job_points() or {}
+      return all[id] and all[id].spent
+    end,
   }
   local function obj(t) return setmetatable(t, { __index = function() return function() return 0 end end }) end
   local chatm = obj({ QueueCommand = function(_, _, cmd) run_command(cmd) end })
+  local function member(slot)
+    if slot == 0 then return game.player() end
+    for _, m in ipairs(game.party() or {}) do
+      if m.slot == slot then return m end
+    end
+  end
   local party = {
-    GetMemberName = function(_, slot)
-      if slot == 0 then return game.player().name or "" end
-      for _, m in ipairs(game.party() or {}) do
-        if m.slot == slot then return m.name or "" end
-      end
-      return ""
-    end,
+    GetMemberName = function(_, slot) local m = member(slot) return m and m.name or "" end,
+    GetMemberIsActive = function(_, slot) return member(slot) and 1 or 0 end,
   }
+  local fields = {
+    GetMemberHP = "hp", GetMemberMP = "mp", GetMemberTP = "tp",
+    GetMemberHPPercent = "hpp", GetMemberMPPercent = "mpp",
+    GetMemberMainJob = "main_job", GetMemberSubJob = "sub_job",
+    GetMemberMainJobLevel = "main_level", GetMemberSubJobLevel = "sub_level",
+    GetMemberZone = "zone", GetMemberServerId = "id",
+  }
+  for method, field in pairs(fields) do
+    party[method] = function(_, slot) local m = member(slot) return m and m[field] end
+  end
   local memory = obj({ GetPlayer = function() return obj(player) end, GetParty = function() return party end })
   local resources = {
+    GetItemById = function(_, id) return resource_view(res.item(id), "item", id) end,
+    GetSpellById = function(_, id) return resource_view(res.spell(id), "spell", id) end,
+    GetAbilityById = function(_, id) return resource_view(res.ability(id), "ability", id) end,
     GetString = function(_, category, id)
       if category == "jobs.names_abbr" then return res.job(id) or "?" end
       error("Unsupported resource string category: " .. tostring(category), 2)

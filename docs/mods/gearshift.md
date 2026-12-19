@@ -161,3 +161,8 @@ Existing profile declarations such as `/alias /dt /lac fwd dt` and `/alias /mh /
 ### LuAshitacast status data contract
 
 The native adapter now exposes the documented equipment-screen fields (attack, defense, all eight elemental resistances), distinct unsynced job levels from the character's job list and synced levels from the current player state, group target and action-target flags, and alliance membership even in small alliances. Missing entities return nil. Unknown equipment-screen values stay nil rather than looking like genuine zero stats. If the job list is not yet received, the displayed level is used as a fallback. Group counts follow the documented distinction between the local party and the entire alliance. Resource table parity, pet-action details, raw Ashita memory APIs and exact effect potency are not claimed to be complete.
+
+
+### Additional read-only Ashita data compatibility
+
+The resource manager supports item, spell and ability lookup by ID with mapped conventional fields such as `Name[1]`, `Id`, equipment flags/slots, spell MP and quarter-second cast/recast units, and ability recast timer IDs. Native resource keys are retained. The party manager exposes vitals, job levels, zone, server ID and active-slot checks. Player job points spent are read from the native job data. Unavailable numeric status values remain nil. This is a documented subset, not a byte-compatible Ashita memory or resource implementation.

@@ -563,3 +563,49 @@ FILES["ashitacast/Tester_100/UnknownStats.lua"] = [[
 assert(lac.load("ashitacast/Tester_100/UnknownStats.lua"))
 lac.unload()
 game.player, game.party, game.target, game.jobs, game.stats = old_player, old_party, old_target, old_jobs, old_stats
+
+
+-- Conventional resource names and read-only party status.
+local previous_party, previous_jp, previous_stats = game.party, game.job_points, game.stats
+local previous_item, previous_ability = res.item, res.ability
+game.party = function()
+  return {{slot=2,party=0,id=200,name="Other",hp=700,mp=100,tp=500,hpp=70,mpp=50,
+    main_job=1,sub_job=2,main_level=99,sub_level=49,zone=230}}
+end
+game.job_points = function() return {[3]={spent=1200}} end
+game.stats = function() return nil end
+res.item = function(id)
+  if id == 4321 then return {id=id,name="Example Ring",flags=1,stack=1,level=99,slots=8192,jobs=8} end
+  return previous_item(id)
+end
+res.ability = function(id)
+  if id == 600 then return {id=id,name="Example Ability",kind=1,recast_id=42} end
+  return previous_ability(id)
+end
+FILES["ashitacast/Tester_100/ResourceStatus.lua"] = [[
+  local mem = AshitaCore:GetMemoryManager()
+  local p = mem:GetParty()
+  assert(p:GetMemberHP(0) == 900 and p:GetMemberMP(2) == 100)
+  assert(p:GetMemberTP(2) == 500 and p:GetMemberHPPercent(2) == 70)
+  assert(p:GetMemberMainJobLevel(2) == 99 and p:GetMemberServerId(2) == 200)
+  assert(p:GetMemberIsActive(2) == 1 and p:GetMemberIsActive(4) == 0)
+  assert(p:GetMemberHP(4) == nil)
+  local pl = mem:GetPlayer()
+  assert(pl:GetJobPointsSpent(3) == 1200 and pl:GetJobPointsSpent(9) == nil)
+  assert(pl:GetAttack() == nil and pl:GetDefense() == nil)
+  local r = AshitaCore:GetResourceManager()
+  local item = r:GetItemById(4321)
+  assert(item.Name[1] == "Example Ring" and item.Id == 4321 and item.Level == 99)
+  assert(item.name == "Example Ring" and item.Slots == 8192)
+  assert(r:GetItemById(65534) == nil)
+  local spell = r:GetSpellById(1)
+  assert(spell.Name[1] == "Cure" and spell.ManaCost == 8)
+  assert(spell.CastTime == 8 and spell.RecastDelay == 20)
+  local ability = r:GetAbilityById(600)
+  assert(ability.Name[1] == "Example Ability" and ability.RecastTimerId == 42)
+  return {}
+]]
+assert(lac.load("ashitacast/Tester_100/ResourceStatus.lua"), table.concat(said, " | "))
+lac.unload()
+game.party, game.job_points, game.stats = previous_party, previous_jp, previous_stats
+res.item, res.ability = previous_item, previous_ability
