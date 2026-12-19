@@ -609,3 +609,40 @@ assert(lac.load("ashitacast/Tester_100/ResourceStatus.lua"), table.concat(said, 
 lac.unload()
 game.party, game.job_points, game.stats = previous_party, previous_jp, previous_stats
 res.item, res.ability = previous_item, previous_ability
+
+
+-- Read-only inventory and equipment views retain unknown values and slot identity.
+local old_items, old_bag_size, old_equipment, old_entity_by_tag = game.items, game.bag_size, game.equipment, game.entity_by_tag
+local equipped = { [4] = {bag=8,slot=3,id=1001} }
+local pet = {id=300,index=30,name="Example Pet",kind="npc",hpp=85,mpp=40,tp=1250,distance=4,status=1}
+game.items = function(bag)
+  if bag == 8 then return {{bag=8,slot=3,id=1001,count=1,locked=0,extdata="example"}} end
+  return old_items(bag)
+end
+game.bag_size = function(bag) return bag == 8 and 80 or 0 end
+game.equipment = function() return equipped end
+game.entity_by_tag = function(tag) if tag == "pet" then return pet end end
+core.sent = {}
+FILES["ashitacast/Tester_100/InventoryStatus.lua"] = [[
+  local inv = AshitaCore:GetMemoryManager():GetInventory()
+  assert(inv:GetContainerCountMax(8) == 80)
+  assert(inv:GetContainerCount(8) == 1)
+  assert(inv:GetContainerItem(8,3).Id == 1001)
+  assert(inv:GetContainerItem(8,3).Count == 1)
+  assert(inv:GetContainerItem(8,0) == nil and inv:GetContainerItem(8,2) == nil)
+  assert(inv:GetContainerItem(999,3) == nil)
+  local item = gData.GetEquipment().Head
+  assert(item.Container == 8 and item.Item.Index == 3)
+  assert(item.Item.Count == 1 and item.Item.ExtData == "example")
+  assert(item.Resource.Name[1] == "Fast Hat")
+  local pet = gData.GetPet()
+  assert(pet.HPP == 85 and pet.TP == 1250 and pet.MPP == 40)
+  return {}
+]]
+assert(lac.load("ashitacast/Tester_100/InventoryStatus.lua"), table.concat(said, " | "))
+lac.unload()
+pet.status = 2
+FILES["ashitacast/Tester_100/DeadPet.lua"] = [[assert(gData.GetPet() == nil); return {}]]
+assert(lac.load("ashitacast/Tester_100/DeadPet.lua"))
+lac.unload()
+game.items, game.bag_size, game.equipment, game.entity_by_tag = old_items, old_bag_size, old_equipment, old_entity_by_tag

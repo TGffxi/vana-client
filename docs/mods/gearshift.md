@@ -166,3 +166,8 @@ The native adapter now exposes the documented equipment-screen fields (attack, d
 ### Additional read-only Ashita data compatibility
 
 The resource manager supports item, spell and ability lookup by ID with mapped conventional fields such as `Name[1]`, `Id`, equipment flags/slots, spell MP and quarter-second cast/recast units, and ability recast timer IDs. Native resource keys are retained. The party manager exposes vitals, job levels, zone, server ID and active-slot checks. Player job points spent are read from the native job data. Unavailable numeric status values remain nil. This is a documented subset, not a byte-compatible Ashita memory or resource implementation.
+
+
+### Inventory and companion status
+
+Imported profiles can read bag capacities, occupied slot counts and items through the inventory manager. Slot numbers follow the game's native inventory numbering (1 through capacity; slot 0 is not an item). Empty or invalid slots return nil. Equipment items include available count, extdata and slot identity; missing details remain unknown. Pet status exposes available HP/MP percentages and TP and returns nil for a missing or defeated companion. These adapters do not use or move items and do not implement companion-action automation or full binary Ashita item structures.

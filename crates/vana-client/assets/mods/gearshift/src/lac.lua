@@ -290,6 +290,16 @@ local function resource_view(r, kind, id)
   return out
 end
 
+-- Read a copy of the confirmed item, without exposing mutable native state.
+local function item_view(bag, slot, expected)
+  for _, it in ipairs(game.items(bag) or {}) do
+    if it.slot == slot and (expected == nil or it.id == expected) then
+      return { Id = it.id, Index = it.slot, Count = it.count, Flags = it.locked,
+        ExtData = it.extdata, Price = it.price }
+    end
+  end
+end
+
 local function entity_table(e)
   if not e then return nil end
   local t = "Unknown"
@@ -382,7 +392,8 @@ local function make_gdata()
     local out = {}
     for s, w in pairs(core.worn()) do
       local r = core.record(w.id)
-      out[LAC.SLOTS[s + 1]] = { Container = w.bag, Item = { Id = w.id, Index = w.index }, Name = r and r.name, Resource = resource_view(r, "item", w.id) }
+      local item = item_view(w.bag, w.index, w.id) or { Id = w.id, Index = w.index }
+      out[LAC.SLOTS[s + 1]] = { Container = w.bag, Item = item, Name = r and r.name, Resource = resource_view(r, "item", w.id) }
     end
     return out
   end
@@ -396,9 +407,9 @@ local function make_gdata()
   end
   d.GetPet = function()
     local e = game.entity_by_tag("pet")
-    if not e or (e.hpp or 0) == 0 then return nil end
+    if not e or e.hpp == 0 or e.status == 2 or e.status == 3 then return nil end
     local t = entity_table(e)
-    t.TP = e.tp
+    t.TP, t.MPP = e.tp, e.mpp
     return t
   end
   d.GetPetAction = function() return pet_action end
@@ -486,7 +497,24 @@ local function make_ashitacore(run_command)
   for method, field in pairs(fields) do
     party[method] = function(_, slot) local m = member(slot) return m and m[field] end
   end
-  local memory = obj({ GetPlayer = function() return obj(player) end, GetParty = function() return party end })
+  local inventory = {
+    GetContainerCountMax = function(_, bag)
+      if type(bag) ~= "number" or bag < 0 or bag > 17 or bag % 1 ~= 0 then return nil end
+      if type(game.bag_size) ~= "function" then return nil end
+      return game.bag_size(bag)
+    end,
+    GetContainerCount = function(_, bag)
+      if type(bag) ~= "number" or bag < 0 or bag > 17 or bag % 1 ~= 0 then return nil end
+      return #(game.items(bag) or {})
+    end,
+    GetContainerItem = function(_, bag, slot)
+      if type(bag) ~= "number" or bag < 0 or bag > 17 or bag % 1 ~= 0
+        or type(slot) ~= "number" or slot < 1 or slot % 1 ~= 0 then return nil end
+      return item_view(bag, slot)
+    end,
+  }
+  local memory = obj({ GetPlayer = function() return obj(player) end, GetParty = function() return party end,
+    GetInventory = function() return inventory end })
   local resources = {
     GetItemById = function(_, id) return resource_view(res.item(id), "item", id) end,
     GetSpellById = function(_, id) return resource_view(res.spell(id), "spell", id) end,
