@@ -1,19 +1,28 @@
 name = "Touch Controls"
-version = "1.7.0"
-description = "Three edge touch panels — Move stick, Cam stick, and Accept/Cancel/Menu — plus always-on-top Keys over menus."
+version = "2.0.0"
+description = "Modern direct-screen Android controls: two sticks, distinct Num0 and Tab targeting, context navigation and chat-safe touch zones."
 permissions = ["input.capture", "ui.native"]
 
 [settings.on]
 type = "bool"
 default = true
 label = "Touch Controls"
-help = "Shows three edge panels. Drag each tab along a screen edge to place it; fold a tab to tuck it away."
+help = "Enable the transparent screen controls. The chat and native panels remain touchable."
 
 [settings.lite]
 type = "bool"
-default = false
-label = "Light Panel"
-help = "On: outline sticks and buttons (no dark fills on the canvas). Edge heading tabs are still drawn by the client."
+default = true
+label = "Outline Sticks"
+help = "Draw the sticks as transparent outlines."
+
+[settings.opacity]
+type = "int"
+default = 62
+min = 25
+max = 95
+step = 5
+label = "Control Opacity"
+help = "Transparency of the floating controls."
 
 [settings.move_scale]
 type = "int"
@@ -22,7 +31,7 @@ min = 60
 max = 160
 step = 5
 label = "Move: Scale"
-help = "Size of the movement stick (percent)."
+help = "Movement stick size."
 
 [settings.cam_scale]
 type = "int"
@@ -30,8 +39,8 @@ default = 100
 min = 60
 max = 160
 step = 5
-label = "Cam: Scale"
-help = "Size of the camera stick (percent)."
+label = "Camera / Navigation: Scale"
+help = "Right stick size. It changes to menu navigation when a menu owns the input."
 
 [settings.btns_scale]
 type = "int"
@@ -39,8 +48,8 @@ default = 100
 min = 60
 max = 160
 step = 5
-label = "Keys: Scale"
-help = "Size of the Accept / Cancel / Menu buttons (percent)."
+label = "Buttons: Scale"
+help = "Target, Tab, OK, Back and Menu button size."
 
 [settings.deadzone]
 type = "int"
@@ -49,29 +58,4 @@ min = 0
 max = 45
 step = 2
 label = "Stick Dead Zone"
-help = "How far from centre you must push before movement or camera keys are held (percent of the stick's radius)."
-
-[settings.hide_party]
-type = "bool"
-default = false
-label = "Hide Party"
-help = "Hides the party and alliance lists (and their status icons)."
-
-[settings.hide_log]
-type = "bool"
-default = false
-label = "Hide Chat"
-help = "Hides the log windows. They still show for events, prompts, and the chat line when needed."
-
-[settings.hide_compass]
-type = "bool"
-default = false
-label = "Hide Compass"
-help = "Hides the compass (in the modern UI, the location panel)."
-
-[settings.top_keys]
-type = "enum"
-default = "Follow Keys"
-options = ["Follow Keys", "Off", "Top Right", "Top Left", "Bottom Right", "Bottom Left"]
-label = "Top Keys Buttons"
-help = "Draws Accept, Cancel, and Menu on top of all menus and windows, matching and following the Keys panel (or pinned to a corner)."
+help = "How far from centre to push before a direction is active."

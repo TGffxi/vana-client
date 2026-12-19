@@ -1,0 +1,21 @@
+name: Android touch controls regression
+on:
+  push:
+    branches: [android]
+    paths:
+      - 'crates/vana-client/assets/touch-controls/**'
+      - '.github/workflows/android-touch.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  touch:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends lua5.4
+      - name: Layout, target and multi-touch tests
+        working-directory: crates/vana-client/assets/touch-controls
+        run: |
+          for f in init.lua src/*.lua tests/*.lua; do luac5.4 -p "$f"; done
+          lua5.4 tests/cancel.lua

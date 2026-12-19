@@ -650,10 +650,16 @@ const TOUCH_CONTROLS_FILES: [(&str, &str); 4] = [
 #[cfg(any(target_os = "android", test))]
 fn ensure_touch_controls(mods_root: &Path, data_root: &Path, cfg: &mut crate::config::Config) -> bool {
     let dir = mods_root.join("touch-controls");
-    if dir.join("mod.toml").is_file() {
+    // The fork owns these four source files; upgrade them in place, keeping mod-data and preferences.
+    let existing = manifest::read(&dir).ok();
+    let bundled_version = "2.0.0";
+    if existing.as_ref().is_some_and(|m| m.version == bundled_version)
+        && TOUCH_CONTROLS_FILES.iter().all(|(rel, _)| dir.join(rel).is_file())
+    {
         return false;
     }
-    for (rel, content) in TOUCH_CONTROLS_FILES {
+    // Write the manifest last: a failed upgrade will be retried on the next launch.
+    for &(rel, content) in TOUCH_CONTROLS_FILES.iter().skip(1).chain(TOUCH_CONTROLS_FILES.iter().take(1)) {
         let dest = dir.join(rel);
         if let Some(parent) = dest.parent()
             && let Err(e) = std::fs::create_dir_all(parent)
@@ -666,10 +672,10 @@ fn ensure_touch_controls(mods_root: &Path, data_root: &Path, cfg: &mut crate::co
             return false;
         }
     }
-    // Mark as installed from the default secondary (server) catalogue so updates track it cleanly.
-    let _ = std::fs::write(dir.join(".catalogue"), "1.7.0");
-    let _ = std::fs::write(dir.join(".catalogue-source"), "server");
-    let _ = std::fs::write(dir.join(".catalogue-list"), crate::config::DEFAULT_ANDROID_SERVER_CATALOGUE);
+    // Touch Controls updates with the APK, never from the upstream catalogue.
+    for marker in [".catalogue", ".catalogue-source", ".catalogue-list"] {
+        let _ = std::fs::remove_file(dir.join(marker));
+    }
     let grants_path = data_root.join("grants.json");
     let mut g = match read_json(&grants_path) {
         serde_json::Value::Object(o) => o,
@@ -5693,12 +5699,8 @@ mod touch_controls_default_tests {
         assert!(mod_dir.join("init.lua").is_file());
         assert!(mod_dir.join("src/keys.lua").is_file());
         assert!(mod_dir.join("src/panel.lua").is_file());
-        assert_eq!(std::fs::read_to_string(mod_dir.join(".catalogue")).unwrap(), "1.7.0");
-        assert_eq!(std::fs::read_to_string(mod_dir.join(".catalogue-source")).unwrap(), "server");
-        assert_eq!(
-            std::fs::read_to_string(mod_dir.join(".catalogue-list")).unwrap(),
-            crate::config::DEFAULT_ANDROID_SERVER_CATALOGUE
-        );
+        assert_eq!(m.version, "2.0.0");
+        assert!(!mod_dir.join(".catalogue").exists());
         assert!(cfg.mods.iter().any(|r| r.name == "touch-controls" && r.enabled));
 
         let grants_val = read_json(&data_root.join("grants.json"));
@@ -5709,6 +5711,19 @@ mod touch_controls_default_tests {
         // User turning it off later is respected because mod.toml is already present.
         cfg.mods.iter_mut().find(|r| r.name == "touch-controls").unwrap().enabled = false;
         assert!(!ensure_touch_controls(&mods_root, &data_root, &mut cfg));
+        assert!(!cfg.mods.iter().find(|r| r.name == "touch-controls").unwrap().enabled);
+
+        // A release updates an old mod without resetting its enabled switch or unrelated files.
+        let old = TOUCH_CONTROLS_FILES[0].1.replace("2.0.0", "1.7.0");
+        std::fs::write(mod_dir.join("mod.toml"), old).unwrap();
+        std::fs::write(mod_dir.join("init.lua"), "-- old").unwrap();
+        std::fs::write(mod_dir.join(".catalogue"), "1.7.0").unwrap();
+        std::fs::write(mod_dir.join("user-note.txt"), "keep").unwrap();
+        assert!(!ensure_touch_controls(&mods_root, &data_root, &mut cfg));
+        assert_eq!(manifest::read(&mod_dir).unwrap().version, "2.0.0");
+        assert_eq!(std::fs::read_to_string(mod_dir.join("init.lua")).unwrap(), TOUCH_CONTROLS_FILES[1].1);
+        assert_eq!(std::fs::read_to_string(mod_dir.join("user-note.txt")).unwrap(), "keep");
+        assert!(!mod_dir.join(".catalogue").exists());
         assert!(!cfg.mods.iter().find(|r| r.name == "touch-controls").unwrap().enabled);
 
         let _ = std::fs::remove_dir_all(&root);

@@ -61,10 +61,16 @@ jobs:
       - name: Host regression test dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpipewire-0.3-dev libclang-dev libasound2-dev libudev-dev pkg-config
       - uses: Swatinem/rust-cache@v2
-      - name: UI recovery and login geometry tests
+      - name: UI recovery, login geometry and bundled touch upgrade tests
         run: |
           cargo test -p vana-client --profile ci-test --locked android_ui_recovery_tests -- --nocapture
-          cargo test -p vana-client --profile ci-test --locked login_viewport_tests -- --nocapture
+          cargo test -p vana-client --profile ci-test --locked login_form -- --nocapture
+          cargo test -p vana-client --profile ci-test --locked android_touch_controls_auto_installs_enables_and_grants -- --nocapture
+      - name: Touch Controls regression tests
+        run: |
+          sudo apt-get install -y --no-install-recommends lua5.4
+          cd crates/vana-client/assets/touch-controls
+          lua5.4 tests/cancel.lua
       - name: Gearshift compatibility tests
         env:
           VANA_MOD_TEST: gearshift

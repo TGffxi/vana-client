@@ -1,127 +1,114 @@
--- One canvas per control cluster (move stick, cam stick, button row).
+-- Pure layout in window pixels: no input regions over the chat or native panels.
 local M = {}
-
-local LABELS = { "Accept", "Cancel", "Menu" }
-
-local function u_scale()
-  return hud.screen().ui_scale
+local function clamp(v,a,b) return math.max(a,math.min(b,v)) end
+function M.intersects(a,b)
+  return a.x < b.x+b.w and b.x < a.x+a.w and a.y < b.y+b.h and b.y < a.y+a.h
 end
-
-local function scale_pct(zone)
-  local v = settings.get(zone .. "_scale")
-  if v == nil then
-    v = settings.get("scale")
+function M.contains(r,x,y)
+  return r and x>=r.x and x<r.x+r.w and y>=r.y and y<r.y+r.h
+end
+function M.blocked(rects,x,y)
+  for _,r in ipairs(rects) do if M.contains(r,x,y) then return true end end
+  return false
+end
+local function fit(W,H,w,h,px,py,occupied,margin)
+  if w>W-2*margin or h>H-2*margin then return nil end
+  local maxx,maxy=W-margin-w,H-margin-h
+  local xs={clamp(px,margin,maxx),margin,maxx}
+  local ys={clamp(py,margin,maxy),margin,maxy}
+  for _,r in ipairs(occupied) do
+    xs[#xs+1]=clamp(r.x-w-margin,margin,maxx)
+    xs[#xs+1]=clamp(r.x+r.w+margin,margin,maxx)
+    ys[#ys+1]=clamp(r.y-h-margin,margin,maxy)
+    ys[#ys+1]=clamp(r.y+r.h+margin,margin,maxy)
   end
-  return v or 100
-end
-
-local function radius(zone)
-  local u = u_scale()
-  local base = 64 * scale_pct(zone) / 100
-  local r = math.floor(base * u)
-  local pad = math.floor(6 * u)
-  return u, r, pad
-end
-
-function M.stick_size(zone)
-  local u, r, pad = radius(zone or "move")
-  local side = pad + 2 * r + pad
-  return u, r, side, pad
-end
-
-function M.btn_size(zone)
-  zone = zone or "btns"
-  local u, r, pad = radius(zone)
-  local btn = math.max(40, math.floor(r * 0.72))
-  local gap = math.floor(8 * u)
-  local tray_w = 3 * btn + 2 * gap
-  local w = pad + tray_w + pad
-  local h = pad + btn + pad
-  return u, r, btn, gap, w, h, pad
-end
-
-function M.geo_stick(zone)
-  local u, r, side, pad = M.stick_size(zone)
-  local cx, cy = side / 2, pad + r
-  return { w = side, h = side, u = u, r = r, cx = cx, cy = cy, zone = zone }
-end
-
-function M.geo_btns()
-  local u, r, btn, gap, w, h, pad = M.btn_size("btns")
-  return { w = w, h = h, u = u, r = r, btn = btn, gap = gap, pad = pad, tray_w = w - 2 * pad,
-    tray = { x = pad, y = pad } }
-end
-
-function M.hit_stick(g, x, y)
-  local dx, dy = x - g.cx, y - g.cy
-  if dx * dx + dy * dy <= g.r * g.r then
-    return { zone = "stick", mode = "stick" }
-  end
-  return nil
-end
-
-function M.hit_btns(g, x, y)
-  local tx, ty, btn, gap = g.tray.x, g.tray.y, g.btn, g.gap
-  for i = 1, 3 do
-    local x0 = tx + (i - 1) * (btn + gap)
-    if x >= x0 and x < x0 + btn and y >= ty and y < ty + btn then
-      return { zone = "btn", index = i }
+  local best,cost
+  for _,x in ipairs(xs) do
+    for _,y in ipairs(ys) do
+      local a={x=math.floor(x),y=math.floor(y),w=w,h=h}
+      local d=(x-px)^2+(y-py)^2
+      if not cost or d<cost then
+        local ok=true
+        for _,b in ipairs(occupied) do
+          if M.intersects(a,b) then ok=false;break end
+        end
+        if ok then best,cost=a,d end
+      end
     end
   end
-  return nil
+  if best then occupied[#occupied+1]=best end
+  return best
 end
-
-local function stick_cmds(st, cx, cy, r, u, tag, lite)
-  local kr = math.floor(r * 0.22)
-  local knob = { 220, 225, 235, 230 }
-  local outline = { 150, 158, 175, 200 }
-  local dim = { 18, 22, 32, 200 }
-  local d = {}
-  local function add(t) d[#d + 1] = t end
-  local dx, dy = 0, 0
-  if st.drag then dx, dy = st.kx * r, st.ky * r end
-  if lite then
-    add({ type = "rect", x = cx - r, y = cy - r, w = 2 * r, h = 2 * r, round = r, line = 1.5 * u, colour = outline })
+function M.layout(W,H,protected,mode,scales,buttons)
+  local out={buttons={}}
+  if mode=="typing" or W<240 or H<180 then return out end
+  local occupied={}
+  for _,r in ipairs(protected) do occupied[#occupied+1]=r end
+  local m=math.max(6,math.floor(H*0.015))
+  local gap=math.max(5,math.floor(H*0.010))
+  local function stick(zone,prefer_right)
+    local side=math.floor(clamp(H*0.23*(scales[zone] or 1),H*0.15,H*0.34))
+    for _,f in ipairs({1,0.82,0.68}) do
+      local s=math.floor(side*f)
+      local r=fit(W,H,s,s,prefer_right and W-s-m or m,H-s-m,occupied,m)
+      if r then r.cx=r.x+r.w/2;r.cy=r.y+r.h/2;r.r=r.w/2;return r end
+    end
+  end
+  -- In menus, preserve the essential action buttons before placing navigation.
+  local function tray()
+    local shown={}
+    for _,b in ipairs(buttons) do
+      if mode~="menu" or b.id=="accept" or b.id=="cancel" or b.id=="menu" then shown[#shown+1]=b end
+    end
+    local size=clamp(H*0.115*(scales.btns or 1),H*0.075,H*0.17)
+    for _,f in ipairs({1,0.82,0.68}) do
+      local bh=math.floor(size*f)
+      local bw=math.floor(bh*1.25)
+      for _,cols in ipairs({3,2,1}) do
+        cols=math.min(cols,#shown)
+        local rows=math.ceil(#shown/cols)
+        local w,h=cols*bw+(cols-1)*gap,rows*bh+(rows-1)*gap
+        local r=fit(W,H,w,h,W-w-m,H*0.52-h/2,occupied,m)
+        if r then
+          for i,b in ipairs(shown) do
+            local x=r.x+((i-1)%cols)*(bw+gap)
+            local y=r.y+math.floor((i-1)/cols)*(bh+gap)
+            out.buttons[#out.buttons+1]={id=b.id,label=b.label,key=b.key,x=x,y=y,w=bw,h=bh}
+          end
+          return
+        end
+      end
+    end
+    -- Very crowded UI: place individual buttons, prioritising Back and OK.
+    local order={"cancel","accept","menu","target","next","prev"}
+    local h=math.floor(H*0.075)
+    local w=math.floor(h*1.4)
+    for _,id in ipairs(order) do
+      for _,b in ipairs(shown) do
+        if b.id==id then
+          local r=fit(W,H,w,h,W-w-m,H*0.55,occupied,m)
+          if r then r.id=b.id;r.key=b.key;r.label=b.label;out.buttons[#out.buttons+1]=r end
+        end
+      end
+    end
+  end
+  if mode=="menu" then
+    tray()
+    out.cam=stick("cam",true)
   else
-    add({ type = "rect", x = cx - r, y = cy - r, w = 2 * r, h = 2 * r, round = r, colour = dim, line = 1.5 })
+    out.move=stick("move",false)
+    out.cam=stick("cam",true)
+    tray()
   end
-  add({ type = "rect", x = cx + dx - kr, y = cy + dy - kr, w = 2 * kr, h = 2 * kr, round = kr, colour = knob })
-  add({ type = "text", x = cx, y = cy - r + math.max(5, r * 0.14), text = tag, size = math.min(0.82, r / (40 * u)),
-    align = "center", colour = { 200, 205, 215 } })
-  return d
+  return out
 end
-
-function M.draw_move(sticks, lite)
-  local g = M.geo_stick("move")
-  return stick_cmds(sticks.move, g.cx, g.cy, g.r, g.u, "Move", lite)
+function M.stick_hit(r,x,y)
+  return r and (x-r.cx)^2+(y-r.cy)^2<=r.r*r.r
 end
-
-function M.draw_cam(sticks, lite)
-  local g = M.geo_stick("cam")
-  return stick_cmds(sticks.cam, g.cx, g.cy, g.r, g.u, "Cam", lite)
+function M.vector(r,x,y)
+  local dx,dy=(x-r.cx)/r.r,(y-r.cy)/r.r
+  local mag=math.sqrt(dx*dx+dy*dy)
+  if mag>1 then dx,dy=dx/mag,dy/mag end
+  return dx,dy
 end
-
-function M.draw_btns(lite)
-  local u, _, btn, gap, w, _, pad = M.btn_size("btns")
-  local tx, ty = pad, pad
-  local tw = w - 2 * pad
-  local d = {}
-  local function add(t) d[#d + 1] = t end
-  local outline = { 150, 158, 175, 200 }
-  if not lite then
-    add({ type = "rect", x = tx - 4, y = ty - 4, w = tw + 8, h = btn + 8, round = 6, colour = { 18, 22, 32, 190 } })
-  end
-  for i = 1, 3 do
-    local x = tx + (i - 1) * (btn + gap)
-    if lite then
-      add({ type = "rect", x = x, y = ty, w = btn, h = btn, round = 5, line = 1.5 * u, colour = outline })
-    else
-      add({ type = "rect", x = x, y = ty, w = btn, h = btn, round = 5, colour = { 32, 38, 54, 235 } })
-    end
-    add({ type = "text", x = x + btn / 2, y = ty + btn * 0.26, text = LABELS[i], size = btn / (54 * u),
-      align = "center", colour = { 240, 238, 230 } })
-  end
-  return d
-end
-
 return M

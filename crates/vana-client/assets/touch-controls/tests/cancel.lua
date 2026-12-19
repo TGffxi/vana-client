@@ -1,58 +1,76 @@
--- Touch Controls: always-on-top Accept, Cancel, and Menu buttons follow the Keys panel and intercept clicks.
-
-local cfg = { on = true, top_keys = "Follow Keys", btns_scale = 100 }
-local H, mouse_cb = {}, nil
-local rects, texts, pressed = {}, {}, {}
-local btns_bounds = { x = 500, y = 600, w = 160, h = 60, scale = 1 }
-
-settings = { get = function(k) return cfg[k] end }
-events = { on = function(n, f) H[n] = f end }
-client = { window = function() return { w = 1280, h = 720 } end }
-game = { player = function() return { name = "Nine" } end }
-ui = {
-  window = function() end,
-  on = function() end,
-  update = function() end,
-  open = function() end,
-  close = function() end,
-  is_open = function() return true end,
-  bounds = function(id) return id == "touch_btns" and btns_bounds or { x = 0, y = 0, w = 100, h = 100 } end,
-}
-ui.native = { hide = function() end }
-hud = {
-  screen = function() return { ui_scale = 1 } end,
-  rect = function(id, s) rects[id] = s end,
-  text = function(id, s) texts[id] = s end,
-  remove = function(id) rects[id], texts[id] = nil, nil end,
-}
-input = {
-  on_mouse = function(f) mouse_cb = f end,
-  send = function() end,
-  press = function(k) pressed[#pressed + 1] = k end,
-  typing = function() return false end,
-}
-
-load(TEST.source("init.lua"), "@init.lua")()
-
-H.frame()
-for i = 1, 3 do
-  assert(rects["tc_key_bg_" .. i] and rects["tc_key_bg_" .. i].top == true)
-  assert(texts["tc_key_lbl_" .. i] and texts["tc_key_lbl_" .. i].top == true)
+-- Standalone Lua 5.4 regression test. Run from assets/touch-controls.
+package.path="./?.lua;./?/init.lua;"..package.path
+local panel=require("src.panel")
+local keys=require("src.keys")
+local cfg={on=true}
+local callbacks,rects,pressed,held={},{},{},{}
+local touch,mouse
+local mode="field"
+local obstacles={{name="chat",shown=true,x=0,y=470,w=900,h=250},{name="party",shown=true,x=1050,y=0,w=230,h=210}}
+local chat={shown=true,x=0,y=630,w=900,h=90,room={x=0,y=470,w=900,h=250}}
+settings={get=function(k)return cfg[k]end}
+events={on=function(n,f)callbacks[n]=f end}
+game={player=function()return {name="Test"}end}
+ui={native={
+  panels=function()return obstacles end,rect=function(n)if n=="chat" then return chat end end,
+  windows=function()if mode=="menu" then return {"menu"} elseif mode=="prompt" then return {"prompt","magic"} else return {} end end,
+  menu_open=function()return mode=="menu" or mode=="prompt"end
+}}
+hud={screen=function()return {width=1280,height=720,ui_scale=1}end,
+  rect=function(id,s)rects[id]=s end,text=function()end,remove=function(id)rects[id]=nil end}
+input={on_touch=function(f)touch=f end,on_mouse=function(f)mouse=f end,
+  send=function(k,d)held[k]=d end,press=function(k)pressed[#pressed+1]=k end,typing=function()return mode=="typing"end}
+dofile("init.lua")
+local function frame(dt)callbacks.frame(dt or 0.016)end
+local function e(kind,id,x,y,blocked)return touch({kind=kind,id=id,x=x,y=y,blocked=blocked})end
+local function centre(id)local r=assert(rects["tc2_"..id],id);return r.x+r.w/2,r.y+r.h/2,r end
+local function click(id,f)local x,y=centre(id);assert(e("start",f,x,y));assert(e("end",f,x,y))end
+local function check_clear()for _,v in pairs(held)do assert(v~=true,"held key leaked")end end
+frame()
+for id,r in pairs(rects)do
+  if not id:find("_knob")then
+    for _,p in ipairs(obstacles)do assert(not panel.intersects(r,p),id.." overlaps "..p.name)end
+  end
 end
-
-local want = { "enter", "escape", "numpad-" }
-for i = 1, 3 do
-  local r = rects["tc_key_bg_" .. i]
-  assert(mouse_cb({ kind = "down", button = "left", x = r.x + 5, y = r.y + 5 }) == true)
-  assert(mouse_cb({ kind = "up", button = "left", x = r.x + 5, y = r.y + 5 }) == true)
-  assert(pressed[i] == want[i])
+click("target",1);click("next",2);click("prev",3);click("accept",4);click("cancel",5);click("menu",6)
+assert(table.concat(pressed,",")=="numpad0,tab,shift+tab,enter,escape,numpad-")
+assert(not e("start",7,40,680));assert(not e("move",7,600,300));assert(not e("end",7,600,300))
+local mx,my,m=centre("move");local cx,cy,c=centre("cam")
+assert(not e("start",8,mx,my,true))
+assert(e("start",10,mx,my-m.h*0.38));assert(e("start",11,cx+c.w*0.38,cy))
+frame();assert(held.numpad8 and held.right)
+assert(e("cancel",10,mx,my));frame();assert(not held.numpad8 and held.right)
+assert(e("end",11,cx,cy));frame();check_clear()
+-- A menu opening while a stick is held releases movement and never carries it into navigation.
+assert(e("start",12,mx,my-m.h*0.35));frame();assert(held.numpad8)
+mode="menu";frame();check_clear();assert(rects.tc2_move==nil);assert(e("end",12,mx,my))
+local nx,ny,n=centre("cam")
+pressed={};assert(e("start",13,nx,ny-n.h*0.36));frame();assert(pressed[1]=="up")
+for i=1,5 do frame(0.1)end
+assert(#pressed>=2);assert(not held.up);assert(e("end",13,nx,ny));frame();check_clear()
+click("cancel",14);assert(pressed[#pressed]=="escape")
+-- Typing releases controls and leaves the chat/keyboard alone.
+mode="typing";frame();check_clear();assert(next(rects)==nil)
+assert(not e("start",15,100,650))
+mode="prompt";frame();assert(rects.tc2_target and rects.tc2_cam)
+local tx,ty=centre("target");local before=#pressed
+assert(e("start",16,tx,ty));assert(e("cancel",16,tx,ty));assert(#pressed==before)
+-- No offscreen or overlapping native-control rectangles on common landscape sizes.
+for _,wh in ipairs({{854,480},{1280,720},{1536,691},{1920,1080}})do
+  local w,h=wh[1],wh[2]
+  local p={{x=0,y=h*0.65,w=w*0.66,h=h*0.35}}
+  for _,mode in ipairs({"field","menu"})do
+    local l=panel.layout(w,h,p,mode,{move=1,cam=1,btns=1},keys.buttons)
+    assert(l.cam and #l.buttons>0)
+    local all={}
+    if l.move then all[#all+1]=l.move end;if l.cam then all[#all+1]=l.cam end
+    for _,b in ipairs(l.buttons)do all[#all+1]=b end
+    for i,a in ipairs(all)do
+      assert(a.x>=0 and a.y>=0 and a.x+a.w<=w and a.y+a.h<=h)
+      assert(not panel.intersects(a,p[1]))
+      for j=1,i-1 do assert(not panel.intersects(a,all[j]))end
+    end
+  end
 end
-
--- Clicks outside the buttons pass through.
-assert(mouse_cb({ kind = "down", button = "left", x = 10, y = 10 }) == nil)
-
--- Moving the Keys panel moves all three top buttons with it.
-local old_x, old_y = rects.tc_key_bg_1.x, rects.tc_key_bg_1.y
-btns_bounds.x, btns_bounds.y = 200, 300
-H.frame()
-assert(rects.tc_key_bg_1.x == old_x - 300 and rects.tc_key_bg_1.y == old_y - 300)
+callbacks.logout();check_clear();assert(next(rects)==nil)
+print("Touch Controls 2.0: layout, target keys, multitouch, menu repeat, chat and cancellation passed")

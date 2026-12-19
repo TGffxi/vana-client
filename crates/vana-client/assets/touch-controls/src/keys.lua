@@ -1,56 +1,63 @@
--- Hat keys the joysticks hold (movement: numpad hat; camera: arrow hat).
+-- Native FFXI bindings. Keep the two target actions distinct.
 local M = {
   move = { up = "numpad8", down = "numpad2", left = "numpad4", right = "numpad6" },
   cam = { up = "up", down = "down", left = "left", right = "right" },
-  accept = "enter",
-  cancel = "escape",
-  menu = "numpad-",
+  buttons = {
+    { id = "target", label = "Target", key = "numpad0" },
+    { id = "next", label = "Tab >", key = "tab" },
+    { id = "prev", label = "< Tab", key = "shift+tab" },
+    { id = "accept", label = "OK", key = "enter" },
+    { id = "cancel", label = "Back", key = "escape" },
+    { id = "menu", label = "Menu", key = "numpad-" },
+  },
 }
-
-local all_move = {}
-local all_cam = {}
-for _, k in pairs(M.move) do all_move[#all_move + 1] = k end
-for _, k in pairs(M.cam) do all_cam[#all_cam + 1] = k end
-
-function M.clear_move()
-  for _, k in ipairs(all_move) do input.send(k, false) end
-end
-
-function M.clear_cam()
-  for _, k in ipairs(all_cam) do input.send(k, false) end
-end
-
-function M.clear_all()
-  M.clear_move()
-  M.clear_cam()
-end
-
-local function active(hat, x, y, dead)
-  local mag = math.sqrt(x * x + y * y)
-  if mag <= dead then
-    return { up = false, down = false, left = false, right = false }
+local held = {}
+local nav_dir, nav_time = nil, 0
+local function send(k, down)
+  if (held[k] == true) ~= down then
+    input.send(k, down)
+    held[k] = down or nil
   end
-  local nx, ny = x / mag, y / mag
-  local t = 0.38
-  return {
-    up = ny < -t,
-    down = ny > t,
-    left = nx < -t,
-    right = nx > t,
-  }
 end
-
--- Joystick deflection (x right, y down) in -1..1; dead is 0..1 fraction of radius past which a direction fires.
-function M.active(hat, x, y, dead)
-  return active(hat, x, y, dead)
+function M.clear(hat)
+  for _, k in pairs(hat) do send(k, false) end
 end
-
+function M.reset_nav()
+  nav_dir, nav_time = nil, 0
+end
+function M.clear_all()
+  M.clear(M.move)
+  M.clear(M.cam)
+  M.reset_nav()
+end
+function M.active(_, x, y, dead)
+  local mag = math.sqrt(x*x+y*y)
+  if mag <= dead then return {up=false,down=false,left=false,right=false} end
+  local nx, ny = x/mag, y/mag
+  return { up=ny < -0.38, down=ny > 0.38, left=nx < -0.38, right=nx > 0.38 }
+end
 function M.apply(hat, x, y, dead)
-  local on = active(hat, x, y, dead)
-  input.send(hat.up, on.up)
-  input.send(hat.down, on.down)
-  input.send(hat.left, on.left)
-  input.send(hat.right, on.right)
+  local a = M.active(hat,x,y,dead)
+  for d,k in pairs(hat) do send(k,a[d]) end
 end
-
+-- Explicit menu repeat, cardinal direction only. Never drive the camera in menu mode.
+function M.navigate(x,y,dead,dt)
+  M.clear(M.cam)
+  local dir
+  if x*x+y*y > dead*dead then
+    if math.abs(x)>math.abs(y) then dir=x>0 and "right" or "left"
+    else dir=y>0 and "down" or "up" end
+  end
+  if not dir then M.reset_nav(); return end
+  if dir ~= nav_dir then
+    input.press(M.cam[dir])
+    nav_dir, nav_time = dir, 0.32
+  else
+    nav_time = nav_time - math.min(dt or 0,0.10)
+    if nav_time <= 0 then
+      input.press(M.cam[dir])
+      nav_time = 0.12
+    end
+  end
+end
 return M
