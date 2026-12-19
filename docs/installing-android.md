@@ -103,18 +103,23 @@ The request is removed only after success. An invalid backup is rejected. Login 
 mods, mod-specific settings and game files are not included in the UI backup or reset. Layout keys may identify
 in-game characters. Restore after completing initial setup and granting shared-storage access.
 
-## Touch Controls 2.0 (TGffxi)
+## Touch Controls 2.1 (TGffxi)
 
 The fork uses direct transparent screen controls instead of three draggable FFXI windows. The left stick sends
 numpad movement, the right stick sends camera arrows or repeats cardinal menu navigation while a menu is active.
-Target sends NumPad 0; Tab > and < Tab send Tab and Shift+Tab separately. OK, Back and Menu use Enter, Escape and
-NumPad minus. The original game bindings determine their meaning. Touch Controls avoids the visible native panels
+Num 0 and a single Tab send the original targeting keys. OK, Cancel and Menu use Enter, Escape and
+NumPad minus. The action cluster uses two columns with a wide Menu button when space permits. The native
+right-side menu stays where the client draws it and is excluded from touch-control hit areas.
+The macro bar sits above chat, using a persistent STRG/ALT selection for the current session and slots 1–10;
+slot 10 sends Ctrl+0 or Alt+0. It hides when a menu or text field has focus. It sends the original game keys
+only on a completed tap, not on press or cancel; no automatic macro repetition. A compact three-row layout
+is used if the full bar cannot fit. Macro bar visibility and scale are configurable. The original game bindings determine their meaning. Touch Controls avoids the visible native panels
 and the chat's expanded rectangle, does not take unrelated fingers, and releases held keys when typing or changing
 context. During typing the controls disappear; touch the chat and its tabs directly. The layout adapts to panel
 positions and the screen. If a menu occupies all available space, controls that cannot fit are omitted rather
 than blocking the menu. Sizes, dead zone and opacity can be adjusted in the mod settings. This is a key-based
 two-stick interface, not a new gamepad analog-axis driver.
 
-Touch Controls 2.0 is bundled and upgraded by the APK; do not install the older upstream Touch Controls update
+Touch Controls 2.1 is bundled and upgraded by the APK; do not install the older upstream Touch Controls update
 over it. The game files, mod data and existing enabled switch are kept. Real-device touch and IME behavior still
 needs validation.

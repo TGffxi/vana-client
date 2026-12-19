@@ -1,5 +1,5 @@
 name = "Touch Controls"
-version = "2.0.0"
+version = "2.1.0"
 description = "Modern direct-screen Android controls: two sticks, distinct Num0 and Tab targeting, context navigation and chat-safe touch zones."
 permissions = ["input.capture", "ui.native"]
 
@@ -59,3 +59,18 @@ max = 45
 step = 2
 label = "Stick Dead Zone"
 help = "How far from centre to push before a direction is active."
+
+[settings.show_macros]
+type = "bool"
+default = true
+label = "FFXI Macro Bar"
+help = "Show the native STRG / ALT macro selectors and slots 1 to 10 during field and combat."
+
+[settings.macro_scale]
+type = "int"
+default = 100
+min = 70
+max = 150
+step = 5
+label = "Macro Bar: Scale"
+help = "Size of the native macro bar above chat."

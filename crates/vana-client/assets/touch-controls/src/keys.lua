@@ -3,14 +3,18 @@ local M = {
   move = { up = "numpad8", down = "numpad2", left = "numpad4", right = "numpad6" },
   cam = { up = "up", down = "down", left = "left", right = "right" },
   buttons = {
-    { id = "target", label = "Target", key = "numpad0" },
-    { id = "next", label = "Tab >", key = "tab" },
-    { id = "prev", label = "< Tab", key = "shift+tab" },
+    { id = "target", label = "Num 0", key = "numpad0" },
+    { id = "next", label = "Tab", key = "tab" },
     { id = "accept", label = "OK", key = "enter" },
-    { id = "cancel", label = "Back", key = "escape" },
+    { id = "cancel", label = "Cancel", key = "escape" },
     { id = "menu", label = "Menu", key = "numpad-" },
   },
 }
+-- Slot 10 is the keyboard's 0, not the number pad. Each tap is one native macro key.
+function M.macro_key(row, slot)
+  if (row ~= "ctrl" and row ~= "alt") or slot < 1 or slot > 10 or slot % 1 ~= 0 then return nil end
+  return row .. "+" .. tostring(slot % 10)
+end
 local held = {}
 local nav_dir, nav_time = nil, 0
 local function send(k, down)

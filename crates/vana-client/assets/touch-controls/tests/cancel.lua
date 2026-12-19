@@ -32,8 +32,20 @@ for id,r in pairs(rects)do
     for _,p in ipairs(obstacles)do assert(not panel.intersects(r,p),id.." overlaps "..p.name)end
   end
 end
-click("target",1);click("next",2);click("prev",3);click("accept",4);click("cancel",5);click("menu",6)
-assert(table.concat(pressed,",")=="numpad0,tab,shift+tab,enter,escape,numpad-")
+click("target",1);click("next",2);click("accept",4);click("cancel",5);click("menu",6)
+assert(rects.tc2_prev==nil)
+assert(table.concat(pressed,",")=="numpad0,tab,enter,escape,numpad-")
+assert(rects.tc2_ctrl and rects.tc2_alt)
+click("macro1",20);click("macro10",21)
+click("alt",22);click("macro1",23);click("macro10",24)
+assert(table.concat(pressed,",")=="numpad0,tab,enter,escape,numpad-,ctrl+1,ctrl+0,alt+1,alt+0")
+for slot=1,10 do
+  assert(keys.macro_key("ctrl",slot)=="ctrl+"..tostring(slot%10))
+  assert(keys.macro_key("alt",slot)=="alt+"..tostring(slot%10))
+end
+local bx,by=centre("macro3");local count=#pressed
+assert(e("start",25,bx,by));assert(e("cancel",25,bx,by));assert(#pressed==count)
+click("ctrl",26)
 assert(not e("start",7,40,680));assert(not e("move",7,600,300));assert(not e("end",7,600,300))
 local mx,my,m=centre("move");local cx,cy,c=centre("cam")
 assert(not e("start",8,mx,my,true))
@@ -43,7 +55,11 @@ assert(e("cancel",10,mx,my));frame();assert(not held.numpad8 and held.right)
 assert(e("end",11,cx,cy));frame();check_clear()
 -- A menu opening while a stick is held releases movement and never carries it into navigation.
 assert(e("start",12,mx,my-m.h*0.35));frame();assert(held.numpad8)
-mode="menu";frame();check_clear();assert(rects.tc2_move==nil);assert(e("end",12,mx,my))
+mode="menu"
+obstacles[#obstacles+1]={name="command",shown=true,x=1030,y=0,w=250,h=470}
+frame();check_clear();assert(rects.tc2_move==nil);assert(rects.tc2_macro1==nil);assert(e("end",12,mx,my))
+assert(not e("start",27,1100,300))
+for _,r in pairs(rects)do assert(not panel.intersects(r,obstacles[#obstacles]))end
 local nx,ny,n=centre("cam")
 pressed={};assert(e("start",13,nx,ny-n.h*0.36));frame();assert(pressed[1]=="up")
 for i=1,5 do frame(0.1)end
@@ -52,25 +68,28 @@ click("cancel",14);assert(pressed[#pressed]=="escape")
 -- Typing releases controls and leaves the chat/keyboard alone.
 mode="typing";frame();check_clear();assert(next(rects)==nil)
 assert(not e("start",15,100,650))
+table.remove(obstacles)
 mode="prompt";frame();assert(rects.tc2_target and rects.tc2_cam)
 local tx,ty=centre("target");local before=#pressed
 assert(e("start",16,tx,ty));assert(e("cancel",16,tx,ty));assert(#pressed==before)
 -- No offscreen or overlapping native-control rectangles on common landscape sizes.
 for _,wh in ipairs({{854,480},{1280,720},{1536,691},{1920,1080}})do
   local w,h=wh[1],wh[2]
-  local p={{x=0,y=h*0.65,w=w*0.66,h=h*0.35}}
+  local p={{name="chat",x=0,y=h*0.65,w=w*0.66,h=h*0.35},{name="command",x=w*0.85,y=0,w=w*0.15,h=h*0.60}}
   for _,mode in ipairs({"field","menu"})do
     local l=panel.layout(w,h,p,mode,{move=1,cam=1,btns=1},keys.buttons)
     assert(l.cam and #l.buttons>0)
     local all={}
     if l.move then all[#all+1]=l.move end;if l.cam then all[#all+1]=l.cam end
     for _,b in ipairs(l.buttons)do all[#all+1]=b end
+    if mode=="field" then assert(#l.macros==12,"all 20 native macros reachable through two rows") else assert(#l.macros==0) end
+    for _,b in ipairs(l.macros)do all[#all+1]=b end
     for i,a in ipairs(all)do
       assert(a.x>=0 and a.y>=0 and a.x+a.w<=w and a.y+a.h<=h)
-      assert(not panel.intersects(a,p[1]))
+      for _,r in ipairs(p)do assert(not panel.intersects(a,r))end
       for j=1,i-1 do assert(not panel.intersects(a,all[j]))end
     end
   end
 end
 callbacks.logout();check_clear();assert(next(rects)==nil)
-print("Touch Controls 2.0: layout, target keys, multitouch, menu repeat, chat and cancellation passed")
+print("Touch Controls 2.1: layout, native macros, target keys, multitouch, menu repeat, chat and cancellation passed")

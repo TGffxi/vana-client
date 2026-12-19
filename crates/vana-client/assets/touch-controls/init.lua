@@ -1,7 +1,8 @@
 -- Modern direct-screen controls, separate finger ownership for sticks, buttons and native UI.
 local keys=require("src.keys")
 local panel=require("src.panel")
-local layout={buttons={}}
+local layout={buttons={},macros={}}
+local macro_row="ctrl"
 local protected={}
 local claims={}
 local sticks={move={x=0,y=0},cam={x=0,y=0}}
@@ -24,16 +25,16 @@ local function context()
 end
 local function protected_rects()
   local out={}
-  local function add(r)
+  local function add(r,name)
     if r and r.x and r.y and r.w and r.h and r.w>0 and r.h>0 then
-      out[#out+1]={x=math.floor(r.x),y=math.floor(r.y),w=math.ceil(r.w),h=math.ceil(r.h)}
+      out[#out+1]={name=name or r.name,x=math.floor(r.x),y=math.floor(r.y),w=math.ceil(r.w),h=math.ceil(r.h)}
     end
   end
   for _,p in ipairs(ui.native.panels() or {}) do
     if p.shown then add(p) end
   end
   local chat=ui.native.rect("chat")
-  if chat and chat.shown then add(chat.room or chat) end
+  if chat and chat.shown then add(chat.room or chat,"chat") end
   return out
 end
 local function stop()
@@ -71,6 +72,13 @@ local function draw()
     draw_rect(id,{x=b.x,y=b.y,w=b.w,h=b.h,round=math.floor(b.h*0.28),colour=bg,top=true})
     draw_text(id.."_label",{x=b.x+b.w/2,y=b.y+b.h*0.28,text=b.label,align="center",size=math.min(1.15,b.h/(39*ui_scale)),colour={242,245,250,255},shadow=true,top=true})
   end
+  for _,b in ipairs(layout.macros or {}) do
+    local id="tc2_"..b.id
+    local selected=b.row==macro_row
+    local colour=selected and {32,102,192,220} or bg
+    draw_rect(id,{x=b.x,y=b.y,w=b.w,h=b.h,round=math.floor(b.h*0.20),colour=colour,top=true})
+    draw_text(id.."_label",{x=b.x+b.w/2,y=b.y+b.h*0.24,text=b.label,align="center",size=math.min(1.05,b.h/(36*ui_scale)),colour={242,245,250,255},shadow=true,top=true})
+  end
   for id in pairs(old) do if not drawn[id] then hud.remove(id) end end
 end
 local function clear_draw()
@@ -78,7 +86,7 @@ local function clear_draw()
   drawn={}
 end
 local function signature(w,h,mode,rects,sc)
-  local s={w,h,mode,sc.move,sc.cam,sc.btns,tostring(cfg("lite",true)),cfg("opacity",62)}
+  local s={w,h,mode,sc.move,sc.cam,sc.btns,tostring(sc.macros),sc.macro_scale,tostring(cfg("lite",true)),cfg("opacity",62)}
   for _,r in ipairs(rects) do
     s[#s+1]=r.x;s[#s+1]=r.y;s[#s+1]=r.w;s[#s+1]=r.h
   end
@@ -87,7 +95,8 @@ end
 local function update_layout(mode)
   local screen=hud.screen()
   protected=protected_rects()
-  local sc={move=cfg("move_scale",100)/100,cam=cfg("cam_scale",100)/100,btns=cfg("btns_scale",100)/100}
+  local sc={move=cfg("move_scale",100)/100,cam=cfg("cam_scale",100)/100,btns=cfg("btns_scale",100)/100,
+    macros=cfg("show_macros",true),macro_scale=cfg("macro_scale",100)/100}
   local sig=signature(screen.width,screen.height,mode,protected,sc)
   if last_sig~=sig then
     -- Never move a held control underneath a finger. If a panel moves over it, release instead.
@@ -114,6 +123,12 @@ local function start(id,x,y,blocked)
   if panel.blocked(protected_rects(),x,y) then return false end
   for _,b in ipairs(layout.buttons) do
     if panel.contains(b,x,y) then claims[id]={kind="button",rect=b,mode=mode};return true end
+  end
+  for _,b in ipairs(layout.macros or {}) do
+    if panel.contains(b,x,y) then
+      claims[id]={kind="macro",rect=b,mode=mode,row=macro_row}
+      return true
+    end
   end
   for _,z in ipairs({"move","cam"}) do
     local r=layout[z]
@@ -148,7 +163,18 @@ local function finish(id,x,y,cancelled)
     end
   elseif not cancelled and not c.invalid and active() and not input.typing() and context()==c.mode
       and panel.contains(c.rect,x,y) and not panel.blocked(protected_rects(),x,y) then
-    input.press(c.rect.key)
+    if c.kind=="macro" then
+      if c.rect.row then
+        macro_row=c.rect.row
+        draw()
+      elseif c.rect.slot then
+        -- Capture the selected row when the finger first touches a macro.
+        local key=keys.macro_key(c.row,c.rect.slot)
+        if key then input.press(key) end
+      end
+    else
+      input.press(c.rect.key)
+    end
   end
   return true
 end
@@ -171,7 +197,7 @@ events.on("frame",function(dt)
   if mode~=last_mode then stop();last_mode=mode;last_sig=nil end
   if mode=="typing" then
     if next(drawn) then clear_draw() end
-    layout={buttons={}};last_sig=nil
+    layout={buttons={},macros={}};last_sig=nil
     return
   end
   update_layout(mode)
@@ -189,7 +215,7 @@ events.on("frame",function(dt)
   last_drag=drag
 end)
 events.on("settings_changed",function() stop();last_sig=nil end)
-events.on("login",function() stop();last_mode=nil;last_sig=nil end)
-local function shutdown() stop();claims={};clear_draw();last_mode=nil;last_sig=nil;last_drag=false;layout={buttons={}} end
+events.on("login",function() stop();macro_row="ctrl";last_mode=nil;last_sig=nil end)
+local function shutdown() stop();claims={};clear_draw();last_mode=nil;last_sig=nil;last_drag=false;layout={buttons={},macros={}} end
 events.on("logout",shutdown)
 events.on("unload",shutdown)

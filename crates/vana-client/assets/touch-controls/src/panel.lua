@@ -40,10 +40,14 @@ local function fit(W,H,w,h,px,py,occupied,margin)
   return best
 end
 function M.layout(W,H,protected,mode,scales,buttons)
-  local out={buttons={}}
+  local out={buttons={},macros={}}
   if mode=="typing" or W<240 or H<180 then return out end
   local occupied={}
   for _,r in ipairs(protected) do occupied[#occupied+1]=r end
+  local chat_y=H
+  for _,r in ipairs(protected) do
+    if r.name=="chat" then chat_y=math.min(chat_y,r.y) end
+  end
   local m=math.max(6,math.floor(H*0.015))
   local gap=math.max(5,math.floor(H*0.010))
   local function stick(zone,prefer_right)
@@ -56,31 +60,28 @@ function M.layout(W,H,protected,mode,scales,buttons)
   end
   -- In menus, preserve the essential action buttons before placing navigation.
   local function tray()
-    local shown={}
-    for _,b in ipairs(buttons) do
-      if mode~="menu" or b.id=="accept" or b.id=="cancel" or b.id=="menu" then shown[#shown+1]=b end
-    end
+    local shown=buttons
     local size=clamp(H*0.115*(scales.btns or 1),H*0.075,H*0.17)
     for _,f in ipairs({1,0.82,0.68}) do
       local bh=math.floor(size*f)
       local bw=math.floor(bh*1.25)
-      for _,cols in ipairs({3,2,1}) do
-        cols=math.min(cols,#shown)
+      for _,cols in ipairs({2,1}) do
         local rows=math.ceil(#shown/cols)
         local w,h=cols*bw+(cols-1)*gap,rows*bh+(rows-1)*gap
-        local r=fit(W,H,w,h,W-w-m,H*0.52-h/2,occupied,m)
+        local r=fit(W,H,w,h,W*0.78-w/2,H*0.38-h/2,occupied,m)
         if r then
           for i,b in ipairs(shown) do
             local x=r.x+((i-1)%cols)*(bw+gap)
             local y=r.y+math.floor((i-1)/cols)*(bh+gap)
-            out.buttons[#out.buttons+1]={id=b.id,label=b.label,key=b.key,x=x,y=y,w=bw,h=bh}
+            local full=cols==2 and i==#shown and i%2==1
+            out.buttons[#out.buttons+1]={id=b.id,label=b.label,key=b.key,x=x,y=y,w=full and w or bw,h=bh}
           end
           return
         end
       end
     end
     -- Very crowded UI: place individual buttons, prioritising Back and OK.
-    local order={"cancel","accept","menu","target","next","prev"}
+    local order={"cancel","accept","menu","target","next"}
     local h=math.floor(H*0.075)
     local w=math.floor(h*1.4)
     for _,id in ipairs(order) do
@@ -92,6 +93,34 @@ function M.layout(W,H,protected,mode,scales,buttons)
       end
     end
   end
+  local function macros()
+    if scales.macros==false then return end
+    -- Prefer a single row above the full-height chat. On compact displays use two rows.
+    local size=clamp(H*0.071*(scales.macro_scale or 1),H*0.053,H*0.11)
+    for _,f in ipairs({1,0.86,0.72}) do
+      local h=math.floor(size*f)
+      local w=math.floor(h*1.04)
+      local modw=math.floor(w*1.55)
+      for _,split in ipairs({false,true}) do
+        local width=split and math.max(2*modw+gap,5*w+4*gap) or 2*modw+10*w+11*gap
+        local height=split and 3*h+2*gap or h
+        local r=fit(W,H,width,height,(W-width)/2,chat_y-height-m,occupied,m)
+        if r then
+          for i=1,2 do
+            local x=split and r.x+(width-2*modw-gap)/2+(i-1)*(modw+gap) or r.x+(i-1)*(modw+gap)
+            out.macros[#out.macros+1]={id=i==1 and "ctrl" or "alt",label=i==1 and "STRG" or "ALT",
+              row=i==1 and "ctrl" or "alt",x=math.floor(x),y=r.y,w=modw,h=h}
+          end
+          for i=1,10 do
+            local x=split and r.x+(width-5*w-4*gap)/2+((i-1)%5)*(w+gap) or r.x+2*(modw+gap)+(i-1)*(w+gap)
+            local y=split and r.y+(1+math.floor((i-1)/5))*(h+gap) or r.y
+            out.macros[#out.macros+1]={id="macro"..i,label=tostring(i),slot=i,x=math.floor(x),y=y,w=w,h=h}
+          end
+          return
+        end
+      end
+    end
+  end
   if mode=="menu" then
     tray()
     out.cam=stick("cam",true)
@@ -99,6 +128,7 @@ function M.layout(W,H,protected,mode,scales,buttons)
     out.move=stick("move",false)
     out.cam=stick("cam",true)
     tray()
+    macros()
   end
   return out
 end

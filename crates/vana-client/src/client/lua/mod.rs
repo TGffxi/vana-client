@@ -652,7 +652,7 @@ fn ensure_touch_controls(mods_root: &Path, data_root: &Path, cfg: &mut crate::co
     let dir = mods_root.join("touch-controls");
     // The fork owns these four source files; upgrade them in place, keeping mod-data and preferences.
     let existing = manifest::read(&dir).ok();
-    let bundled_version = "2.0.0";
+    let bundled_version = "2.1.0";
     if existing.as_ref().is_some_and(|m| m.version == bundled_version)
         && TOUCH_CONTROLS_FILES.iter().all(|(rel, _)| dir.join(rel).is_file())
     {
@@ -5699,7 +5699,7 @@ mod touch_controls_default_tests {
         assert!(mod_dir.join("init.lua").is_file());
         assert!(mod_dir.join("src/keys.lua").is_file());
         assert!(mod_dir.join("src/panel.lua").is_file());
-        assert_eq!(m.version, "2.0.0");
+        assert_eq!(m.version, "2.1.0");
         assert!(!mod_dir.join(".catalogue").exists());
         assert!(cfg.mods.iter().any(|r| r.name == "touch-controls" && r.enabled));
 
@@ -5714,13 +5714,13 @@ mod touch_controls_default_tests {
         assert!(!cfg.mods.iter().find(|r| r.name == "touch-controls").unwrap().enabled);
 
         // A release updates an old mod without resetting its enabled switch or unrelated files.
-        let old = TOUCH_CONTROLS_FILES[0].1.replace("2.0.0", "1.7.0");
+        let old = TOUCH_CONTROLS_FILES[0].1.replace("2.1.0", "1.7.0");
         std::fs::write(mod_dir.join("mod.toml"), old).unwrap();
         std::fs::write(mod_dir.join("init.lua"), "-- old").unwrap();
         std::fs::write(mod_dir.join(".catalogue"), "1.7.0").unwrap();
         std::fs::write(mod_dir.join("user-note.txt"), "keep").unwrap();
         assert!(!ensure_touch_controls(&mods_root, &data_root, &mut cfg));
-        assert_eq!(manifest::read(&mod_dir).unwrap().version, "2.0.0");
+        assert_eq!(manifest::read(&mod_dir).unwrap().version, "2.1.0");
         assert_eq!(std::fs::read_to_string(mod_dir.join("init.lua")).unwrap(), TOUCH_CONTROLS_FILES[1].1);
         assert_eq!(std::fs::read_to_string(mod_dir.join("user-note.txt")).unwrap(), "keep");
         assert!(!mod_dir.join(".catalogue").exists());
