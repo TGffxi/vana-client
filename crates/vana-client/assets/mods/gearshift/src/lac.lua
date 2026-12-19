@@ -316,24 +316,25 @@ local function action_table()
     local id
     for _, x in ipairs(game.items(a.bag) or {}) do if x.slot == a.index then id = x.id break end end
     local r = id and core.record(id)
-    return { ActionType = "Item", Name = r and r.name, Id = id, Resource = r,
+    return { ActionType = "Item", Name = r and r.name, Id = id, Resource = resource_view(r, "item", id),
       CastTime = r and (r.cast_time or 0) * 1000, Recast = r and (r.reuse_delay or 0) * 1000, Resend = false }
   elseif a.category == 3 then
     local r = res.spell(a.param) or {}
-    local mp = r.mp or 0
-    return { ActionType = "Spell", Name = r.name, Id = a.param, Resource = r, Resend = false,
+    local mp = r.mp
+    local remaining = type(p.mp) == "number" and type(mp) == "number" and (p.mp - mp) or nil
+    return { ActionType = "Spell", Name = r.name, Id = a.param, Resource = resource_view(r, "spell", a.param), Resend = false,
       CastTime = (r.cast_time or 0) * 1000, Recast = (r.recast or 0) * 1000, MpCost = mp,
       Element = LAC.ELEMENTS[r.element or 15] or "Unknown", Skill = LAC.SKILLS[r.skill or 0] or "Unknown",
-      Type = LAC.SPELL_TYPES[r.kind or 0] or "Unknown", MpAftercast = (p.mp or 0) - mp,
-      MppAftercast = p.mp_max and p.mp_max > 0 and math.floor(((p.mp or 0) - mp) * 100 / p.mp_max) or p.mpp }
+      Type = LAC.SPELL_TYPES[r.kind or 0] or "Unknown", MpAftercast = remaining,
+      MppAftercast = remaining and p.mp_max and p.mp_max > 0 and (remaining * 100 / p.mp_max) or nil }
   elseif a.category == 16 then
     return { ActionType = "Ranged", Name = "Ranged", Id = 0, Resend = false }
   elseif a.category == 7 then
     local r = res.ability(a.param) or {}
-    return { ActionType = "Weaponskill", Name = r.name, Id = a.param, Resource = r, Resend = false }
+    return { ActionType = "Weaponskill", Name = r.name, Id = a.param, Resource = resource_view(r, "ability", a.param), Resend = false }
   else
     local r = res.ability(a.param + 0x200) or {}
-    return { ActionType = "Ability", Name = r.name, Id = a.param, Resource = r, Resend = false,
+    return { ActionType = "Ability", Name = r.name, Id = a.param, Resource = resource_view(r, "ability", a.param + 0x200), Resend = false,
       Type = LAC.ABILITY_TYPES[r.recast_id or -1] or "Unknown" }
   end
 end
@@ -475,7 +476,12 @@ local function make_ashitacore(run_command)
       return all[id] and all[id].spent
     end,
   }
-  local function obj(t) return setmetatable(t, { __index = function() return function() return 0 end end }) end
+  -- Unsupported methods must not masquerade as real zero-valued status.
+  local function obj(t)
+    return setmetatable(t, { __index = function(_, name)
+      return function() error("Unsupported Ashita method: " .. tostring(name), 2) end
+    end })
+  end
   local chatm = obj({ QueueCommand = function(_, _, cmd) run_command(cmd) end })
   local function member(slot)
     if slot == 0 then return game.player() end

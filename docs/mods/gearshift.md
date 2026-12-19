@@ -171,3 +171,8 @@ The resource manager supports item, spell and ability lookup by ID with mapped c
 ### Inventory and companion status
 
 Imported profiles can read bag capacities, occupied slot counts and items through the inventory manager. Slot numbers follow the game's native inventory numbering (1 through capacity; slot 0 is not an item). Empty or invalid slots return nil. Equipment items include available count, extdata and slot identity; missing details remain unknown. Pet status exposes available HP/MP percentages and TP and returns nil for a missing or defeated companion. These adapters do not use or move items and do not implement companion-action automation or full binary Ashita item structures.
+
+
+### Consistent resource data and unavailable methods
+
+Action resources use the same read-only compatibility view as explicit resource lookups, retaining native keys while providing conventional Ashita field names. Projected post-cast MP remains unknown if the MP or spell cost is unavailable. Unsupported methods on compatibility objects report an explicit error instead of returning a fabricated zero. This change can reveal previously hidden gaps in imported profiles; those gaps should be fixed against documented native state, not silent placeholders.

@@ -646,3 +646,14 @@ FILES["ashitacast/Tester_100/DeadPet.lua"] = [[assert(gData.GetPet() == nil); re
 assert(lac.load("ashitacast/Tester_100/DeadPet.lua"))
 lac.unload()
 game.items, game.bag_size, game.equipment, game.entity_by_tag = old_items, old_bag_size, old_equipment, old_entity_by_tag
+
+
+-- Unsupported status methods fail explicitly rather than inventing zero.
+FILES["ashitacast/Tester_100/UnavailableStatus.lua"] = [[
+  local p = AshitaCore:GetMemoryManager():GetPlayer()
+  local ok, err = pcall(function() return p:GetNonexistentStatus() end)
+  assert(not ok and tostring(err):find("Unsupported Ashita method",1,true))
+  return {}
+]]
+assert(lac.load("ashitacast/Tester_100/UnavailableStatus.lua"), table.concat(said, " | "))
+lac.unload()
