@@ -136,3 +136,8 @@ is under way) is sent again every 2 seconds, up to 4 times, unless something els
 ### Native state adapters for imported Ashita libraries (compatibility branch)
 
 If an imported profile does not supply its own `event`, `buffChange`, `jobChange` or `zoneChange` module, Gearshift can supply a state-only equivalent through `require` (including `common/...`). Existing user files take precedence. For J-Haste installations testing these adapters, keep the original files backed up outside the profile search folders and omit the four replaced libraries. The adapter initializes buff counts from the current client state and updates them on the existing Gearshift tick, including duplicate effects. It reports job abbreviations and zone IDs; it does not fabricate Ashita packet data. Action-derived haste tiers, party effects, timers and other packet-dependent parts of J-Haste remain separate compatibility work.
+
+
+### Remembered equipment modes (compatibility branch)
+
+Imported GCDisplay profiles with the standard toggle/cycle API remember equipment modes per character, main job and profile path under `profile-settings/` in Gearshift's own files folder. The original profile's OnLoad establishes defaults first; saved modes are then restored. Manual `/lac fwd` commands save changed selections only. Stored data is JSON, not executable Lua. Automatic action switches such as AutoNIN are not persisted by this adapter and retain the profile's startup defaults. The original Ashita settings.lua is not overwritten or assumed to have this JSON format.

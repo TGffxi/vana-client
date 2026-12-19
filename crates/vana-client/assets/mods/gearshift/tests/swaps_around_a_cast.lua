@@ -327,3 +327,45 @@ assert(lac.load("ashitacast/Tester_100/InvalidAug.lua"))
 lac.tick()
 assert(not core.sent[4], "invalid path must not equip an arbitrary copy")
 lac.unload()
+
+
+-- User-selected equipment modes persist separately for each character, job and profile.
+local modes = require("src.profile_modes")
+local writes = 0
+local files = {}
+local storage = { read = function(path) return files[path] end,
+  write = function(path, value) files[path] = value writes = writes + 1 end }
+local function make_display()
+  local toggles = { AutoDW = true, DTset = false, AutoNIN = false }
+  local cycles = { MH = "Default", MeleeSet = "Default" }
+  return {
+    GetToggle = function(n) return toggles[n] end,
+    AdvanceToggle = function(n) toggles[n] = not toggles[n] end,
+    GetCycle = function(n) return cycles[n] or "Unknown" end,
+    SetCycle = function(n, v)
+      if v == "Default" or v == "Hybrid" then cycles[n] = v end
+    end,
+  }
+end
+local who = { id = 100, main_job = 13 }
+local d = make_display()
+local settings_a = modes.open(storage, json, who, "ashitacast/Tester/NIN.lua", d, error)
+assert(settings_a.restore())
+assert(settings_a.save() and writes == 0)
+d.AdvanceToggle("DTset")
+d.AdvanceToggle("AutoNIN")
+d.SetCycle("MeleeSet", "Hybrid")
+assert(settings_a.save() and writes == 1)
+assert(settings_a.save() and writes == 1)
+local stored = json.decode(files[settings_a.path])
+assert(stored.toggles.DTset and stored.toggles.AutoNIN == nil)
+local d2 = make_display()
+local settings_b = modes.open(storage, json, who, "ashitacast/Tester/NIN.lua", d2, error)
+assert(settings_b.restore() and d2.GetToggle("DTset") and not d2.GetToggle("AutoNIN"))
+assert(d2.GetCycle("MeleeSet") == "Hybrid")
+local d3 = make_display()
+local other_job = modes.open(storage, json, { id = 100, main_job = 3 }, "ashitacast/Tester/NIN.lua", d3, error)
+assert(other_job.restore() and not d3.GetToggle("DTset"))
+assert(settings_b.path ~= other_job.path)
+local other_char = modes.open(storage, json, { id = 101, main_job = 13 }, "ashitacast/Tester/NIN.lua", d3, error)
+assert(other_char.path ~= settings_b.path)

@@ -10,7 +10,7 @@ local LAC = names.LAC
 
 local M = {}
 
-local env, profile, display, source_path, native_state
+local env, profile, display, source_path, native_state, saved_modes
 M.file = nil
 local buffer, interim = {}, {}
 local current = "N/A"
@@ -513,7 +513,7 @@ end
 function M.unload()
   if profile then call("OnUnload") end
   if display then display.clear() end
-  display, source_path, native_state = nil, nil, nil
+  display, source_path, native_state, saved_modes = nil, nil, nil, nil
   env, profile, M.file, action, buffer, interim, lock, delayed = nil, nil, nil, nil, {}, {}, nil, nil
 end
 
@@ -543,6 +543,10 @@ function M.load(path)
   if type(p) == "table" then
     p.FilePath, p.FileName = path, path:match("[^/]+$")
     call("OnLoad")
+  end
+  if type(env.gcdisplay) == "table" then
+    saved_modes = require("src.profile_modes").open(fs, json, game.player(), path, env.gcdisplay, say)
+    if saved_modes then saved_modes.restore() end
   end
   return true
 end
@@ -641,6 +645,7 @@ function M.command(args)
   local cmd = (args[1] or ""):lower()
   if cmd == "fwd" then
     call("HandleCommand", { table.unpack(args, 2) })
+    if saved_modes then saved_modes.save() end
   elseif cmd == "load" then
     local f = args[2] and (find_file("ashitacast/", args[2]) or find_file("ashitacast/", args[2] .. ".lua")) or M.find()
     if f then M.load(f) else say("profile not found") end
