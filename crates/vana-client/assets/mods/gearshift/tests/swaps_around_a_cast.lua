@@ -201,3 +201,28 @@ require("src.texts").frame()
 assert(next(rendered) ~= nil)
 lac.unload()
 assert(next(rendered) == nil)
+
+
+-- J-Haste-style libraries mix fully qualified, dotted and sibling module names.
+FILES["ashitacast/Tester_100/common/Event.lua"] = [[return {}]]
+FILES["ashitacast/Tester_100/common/JobChange.lua"] = [[return require("event")]]
+FILES["ashitacast/Tester_100/common/J-Haste.lua"] = [[
+  local e = require("common/event")
+  assert(e == require("common.jobChange"))
+  return e
+]]
+FILES["ashitacast/Tester_100/Nested.lua"] = [[
+  local a = gFunc.LoadFile("common/J-Haste.lua")
+  assert(a ~= nil and a == require("common.Event"))
+  return {}
+]]
+assert(lac.load("ashitacast/Tester_100/Nested.lua"))
+lac.unload()
+
+-- Circular dependencies are errors, never partially initialized modules.
+FILES["ashitacast/Tester_100/common/A.lua"] = [[return require("B")]]
+FILES["ashitacast/Tester_100/common/B.lua"] = [[return require("A")]]
+FILES["ashitacast/Tester_100/Circular.lua"] = [[require("common/A"); return {}]]
+assert(not lac.load("ashitacast/Tester_100/Circular.lua"))
+assert(not lac.loaded())
+assert(table.concat(said, " | "):find("circular module dependency", 1, true))

@@ -9,7 +9,7 @@ local LAC = names.LAC
 
 local M = {}
 
-local env, profile, display
+local env, profile, display, source_path
 M.file = nil
 local buffer, interim = {}, {}
 local current = "N/A"
@@ -413,27 +413,50 @@ end
 
 local run_command
 
-function M.load_file(path)
-  -- Original Ashita profiles commonly use Windows separators in their includes.
+local function resolve_file(path)
   if type(path) ~= "string" then error("LoadFile expects a path", 2) end
   path = path:gsub("\\", "/")
-  local candidates = { path, path .. ".lua" }
-  for _, dir in ipairs(M.dirs()) do
-    candidates[#candidates + 1] = dir .. path
-    candidates[#candidates + 1] = dir .. path .. ".lua"
-  end
-  for _, c in ipairs(candidates) do
-    local dir, base = c:match("^(.-)([^/]+)$")
-    local f = find_file(dir, base)
-    if f then
-      local chunk, err = load(fs.read(f), "@" .. f, "t", env)
-      if not chunk then say(err) return nil end
-      local ok, v = pcall(chunk)
-      if not ok then say(tostring(v)) return nil end
-      return v
+  local candidates, seen = {}, {}
+  local function add(p)
+    for _, c in ipairs({ p, p .. ".lua" }) do
+      if not seen[c] then candidates[#candidates + 1], seen[c] = c, true end
     end
   end
-  say("file not found: " .. path)
+  -- Modules beside the caller (e.g. common/jobChange.lua requires "event").
+  local dir = source_path and source_path:match("^(.*[/])")
+  if dir then add(dir .. path) end
+  for _, root in ipairs(M.dirs()) do
+    add(root .. path)
+    if not path:find("/", 1, true) then add(root .. "common/" .. path) end
+  end
+  add(path)
+  for _, c in ipairs(candidates) do
+    local folder, name = c:match("^(.-)([^/]+)$")
+    if folder then
+      local f = find_file(folder, name)
+      if f then return f end
+    end
+  end
+end
+
+local function execute_file(path)
+  local source = fs.read(path)
+  if type(source) ~= "string" then return false, "file not found: " .. path end
+  local chunk, err = load(source, "@" .. path, "t", env)
+  if not chunk then return false, err end
+  local previous = source_path
+  source_path = path
+  local ok, value = pcall(chunk)
+  source_path = previous
+  return ok, value
+end
+
+function M.load_file(path)
+  local f = resolve_file(path)
+  if not f then say("file not found: " .. path) return nil end
+  local ok, v = execute_file(f)
+  if not ok then say(f .. ": " .. tostring(v)) return nil end
+  return v
 end
 
 local function make_env()
@@ -454,19 +477,22 @@ local function make_env()
   e.ashita = { events = display.events,
     tasks = { once = function(delay, f) timer.after(delay or 0, f) end } }
   e.coroutine = setmetatable({ sleep = function(s) sleep(s) end }, { __index = coroutine })
-  local modules, loading = { fonts = display.fonts }, {}
+  local modules, loading = {}, {}
   e.require = function(name)
     assert(type(name) == "string", "module name must be a string")
     local key = name:gsub("\\", "/"):gsub("%.lua$", "")
     key = key:gsub("%.", "/")
-    if modules[key] ~= nil then return modules[key] end
-    if loading[key] then error("circular module dependency: " .. name, 2) end
-    loading[key] = true
-    local ok, value = pcall(M.load_file, key)
-    loading[key] = nil
-    if not ok then error(value, 2) end
-    if value == nil then error("could not load module: " .. name, 2) end
-    modules[key] = value
+    if key == "fonts" then return display.fonts end
+    local f = resolve_file(key)
+    if not f then error("could not load module: " .. name, 2) end
+    if modules[f] ~= nil then return modules[f] end
+    if loading[f] then error("circular module dependency: " .. name, 2) end
+    loading[f] = true
+    local ok, value = execute_file(f)
+    loading[f] = nil
+    if not ok then error(f .. ": " .. tostring(value), 2) end
+    if value == nil then value = true end
+    modules[f] = value
     return value
   end
   return e
@@ -475,7 +501,7 @@ end
 function M.unload()
   if profile then call("OnUnload") end
   if display then display.clear() end
-  display = nil
+  display, source_path = nil, nil
   env, profile, M.file, action, buffer, interim, lock, delayed = nil, nil, nil, nil, {}, {}, nil, nil
 end
 
@@ -490,7 +516,9 @@ function M.load(path)
   end
   local chunk, err = load(source, "@" .. path, "t", env)
   if not chunk then say("could not load " .. path .. ": " .. tostring(err)) M.unload() return false end
+  source_path = path
   local ok, p = pcall(chunk)
+  source_path = nil
   if not ok then say("could not load " .. path .. ": " .. tostring(p)) M.unload() return false end
   if type(p) ~= "table" then
     say("could not load " .. path .. ": profile must return a table (got " .. type(p) .. ")")
