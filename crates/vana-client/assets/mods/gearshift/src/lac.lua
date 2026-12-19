@@ -16,6 +16,7 @@ local buffer, interim = {}, {}
 local current = "N/A"
 local action, pet_action = nil, nil
 local disabled = {}
+local last_position, moving = nil, false
 local profile_aliases, pending_mode_commands = {}, {}
 local lock = nil          -- {set, ends}
 local delayed = nil       -- {set, ends}
@@ -302,6 +303,22 @@ local function action_table()
   end
 end
 
+-- Sample once per profile update; a zone change resets the baseline.
+local function sample_movement(p)
+  local pos = p.pos
+  if type(pos) ~= "table" or type(pos.x) ~= "number" or type(pos.z) ~= "number" then
+    last_position, moving = nil, false
+    return
+  end
+  local previous = last_position
+  moving = false
+  if previous and previous.id == p.id and previous.zone == p.zone then
+    local dx, dz = pos.x - previous.x, pos.z - previous.z
+    moving = dx * dx + dz * dz >= 0.0001
+  end
+  last_position = { id = p.id, zone = p.zone, x = pos.x, z = pos.z }
+end
+
 local function make_gdata()
   local d = {}
   d.GetCurrentCall = function() return current end
@@ -357,7 +374,7 @@ local function make_gdata()
     return { HP = p.hp, MaxHP = p.hp_max, HPP = p.hpp, MP = p.mp, MaxMP = p.mp_max, MPP = p.mpp, TP = p.tp,
       Name = p.name, Status = LAC.STATUS[p.status] or "Unknown", MainJob = res.job(p.main_job or 0),
       SubJob = res.job(p.sub_job or 0), MainJobLevel = p.main_level, SubJobLevel = p.sub_level,
-      MainJobSync = p.main_level, SubJobSync = p.sub_level, IsMoving = false }
+      MainJobSync = p.main_level, SubJobSync = p.sub_level, IsMoving = moving }
   end
   d.GetParty = function()
     local n = 0
@@ -386,7 +403,16 @@ local function make_ashitacore(run_command)
   }
   local function obj(t) return setmetatable(t, { __index = function() return function() return 0 end end }) end
   local chatm = obj({ QueueCommand = function(_, _, cmd) run_command(cmd) end })
-  local memory = obj({ GetPlayer = function() return obj(player) end })
+  local party = {
+    GetMemberName = function(_, slot)
+      if slot == 0 then return game.player().name or "" end
+      for _, m in ipairs(game.party() or {}) do
+        if m.slot == slot then return m.name or "" end
+      end
+      return ""
+    end,
+  }
+  local memory = obj({ GetPlayer = function() return obj(player) end, GetParty = function() return party end })
   local resources = {
     GetString = function(_, category, id)
       if category == "jobs.names_abbr" then return res.job(id) or "?" end
@@ -545,12 +571,14 @@ function M.unload()
   display, source_path, native_state, saved_modes, native_haste, common_includes = nil, nil, nil, nil, nil, nil
   disabled = {}
   profile_aliases, pending_mode_commands = {}, {}
+  last_position, moving = nil, false
   env, profile, M.file, action, buffer, interim, lock, delayed = nil, nil, nil, nil, {}, {}, nil, nil
 end
 
 function M.load(path)
   M.unload()
   env = make_env()
+  sample_movement(game.player())
   local source = fs.read(path)
   if type(source) ~= "string" then
     say("could not load " .. path .. ": file not found")
@@ -660,6 +688,7 @@ end
 -- The send tick: actions past their estimate end, a delayed mid set goes, and HandleDefault runs while idle.
 function M.tick()
   if not profile then return end
+  sample_movement(game.player())
   local queued = pending_mode_commands
   pending_mode_commands = {}
   for _, args in ipairs(queued) do M.command(args) end

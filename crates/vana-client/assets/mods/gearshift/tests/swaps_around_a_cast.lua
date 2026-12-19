@@ -464,3 +464,50 @@ local count = #said
 lac.unload()
 lac.tick()
 assert(#said == count)
+
+
+-- Movement gear and party-name queries use actual read-only character state.
+local original_player, original_party = game.player, game.party
+local pos = { x = 1, y = 0, z = 2 }
+local zone = 230
+game.player = function()
+  local p = original_player()
+  p.pos, p.zone = pos, zone
+  return p
+end
+game.party = function()
+  return {{slot=0, name="Tester"}, {slot=3, name="Partner"}}
+end
+FILES["ashitacast/Tester_100/Movement.lua"] = [[
+  local party = AshitaCore:GetMemoryManager():GetParty()
+  assert(party:GetMemberName(0) == "Tester")
+  assert(party:GetMemberName(3) == "Partner")
+  assert(party:GetMemberName(2) == "")
+  return {
+    HandleDefault = function()
+      local moving = gData.GetPlayer().IsMoving
+      assert(moving == gData.GetPlayer().IsMoving)
+      print(moving and "movement" or "stationary")
+    end,
+  }
+]]
+assert(lac.load("ashitacast/Tester_100/Movement.lua"))
+lac.tick()
+assert(said[#said]:find("stationary", 1, true))
+pos.x = 2
+lac.tick()
+assert(said[#said]:find("movement", 1, true))
+lac.tick()
+assert(said[#said]:find("stationary", 1, true))
+zone, pos.z = 231, 100
+lac.tick()
+assert(said[#said]:find("stationary", 1, true))
+pos.z = 101
+lac.tick()
+assert(said[#said]:find("movement", 1, true))
+lac.unload()
+assert(lac.load("ashitacast/Tester_100/Movement.lua"))
+lac.tick()
+assert(said[#said]:find("stationary", 1, true))
+lac.unload()
+game.player, game.party = original_player, original_party

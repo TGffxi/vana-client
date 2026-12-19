@@ -151,3 +151,8 @@ If no original J-Haste.lua resolves, `gFunc.LoadFile("common/J-Haste.lua")` and 
 ### Original equipment shortcuts (LuAshitacast compatibility branch)
 
 Existing profile declarations such as `/alias /dt /lac fwd dt` and `/alias /mh /lac fwd mh` can register profile-local equipment shortcuts. For supported equipment modes, type the shortcut normally; Gearshift forwards it to the active profile in the mod phase. Quoted arguments are preserved. Aliases disappear when the profile unloads, and only matching, allowlisted equipment-mode aliases are accepted. Arbitrary command aliases and automatic action shortcuts are not part of this adapter. Use the existing `/lac fwd` interface for other profile commands.
+
+
+### LuAshitacast movement state
+
+`gData.GetPlayer().IsMoving` is sampled from horizontal position changes on the profile update (approximately every 0.4 seconds), with a small threshold against coordinate noise. Multiple calls in one update agree. A reload or zone change resets the baseline; standing still returns false. This lets imported profiles choose their normal movement and idle equipment. `AshitaCore:GetMemoryManager():GetParty():GetMemberName(slot)` resolves the local player or a party/alliance slot, returning an empty string for an unused slot.
