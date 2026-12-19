@@ -6,7 +6,7 @@ TGffxi UI and VanaGear base: 1940549faef29161e79871f57aacfff1787094e3
 
 The intended scope is the full Akreao development, including enhanced graphics, renderer and performance, native Lua APIs and UI, while keeping Android platform support, Gearshift compatibility and TGffxi signing/release identity.
 
-The full tree diff has 473 paths. 398 non-overlapping paths are staged in this branch, 2 already match, 70 need three-way reconciliation, and 3 upstream CI/release files are held for explicit review. No upstream GitHub Actions workflow is installed or executed by this import. This branch is intentionally NOT build-ready. In particular, changed renderer APIs may require their corresponding conflicted call sites.
+The full tree diff has 473 paths. 398 non-overlapping paths are staged, 4 more have been three-way merged, 2 already match, 66 need three-way reconciliation, and 3 upstream CI/release files are held for explicit review. No upstream GitHub Actions workflow is installed or executed by this import. This branch is intentionally NOT build-ready. In particular, changed renderer APIs may require their corresponding conflicted call sites.
 
 ## Conflicting paths (ours retained until resolved)
 - `Cargo.lock`
@@ -28,11 +28,7 @@ The full tree diff has 473 paths. 398 non-overlapping paths are staged in this b
 - `crates/vana-client/src/client/flyover.rs`
 - `crates/vana-client/src/client/game_ui.rs`
 - `crates/vana-client/src/client/hudtop.rs`
-- `crates/vana-client/src/client/lua/docs.rs`
-- `crates/vana-client/src/client/lua/input.rs`
 - `crates/vana-client/src/client/lua/mod.rs`
-- `crates/vana-client/src/client/lua/runtime.rs`
-- `crates/vana-client/src/client/lua/vm.rs`
 - `crates/vana-client/src/client/macros.rs`
 - `crates/vana-client/src/client/mod.rs`
 - `crates/vana-client/src/client/modern/chat.rs`
@@ -92,3 +88,6 @@ The full tree diff has 473 paths. 398 non-overlapping paths are staged in this b
 - Compare complete Lua API registrations, signatures, permissions and events; do not silently remove existing APIs. Preserve TGffxi LuAshitacast compatibility.
 - Host and Android compile checks, all existing regressions, graphics feature fallback and real-device thermal/performance tests before merging.
 - Do not publish a release or install this candidate.
+
+## Subsequent reconciliations
+Four overlapping Lua files (docs, input, runtime, vm) were three-way merged without overlapping line edits; compile and behavioral verification are pending.
