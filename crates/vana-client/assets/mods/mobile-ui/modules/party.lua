@@ -458,6 +458,7 @@ local function hud_bar_part(base, sfx, x, y, w, h, frac, fill, edge, u)
 end
 
 local function clear_panel_overlay(panel)
+  panel.touch_rect = nil
   if not panel.overlay_n or panel.overlay_n == 0 then return end
   for i = 1, panel.overlay_n do
     for _, id in ipairs(overlay_part_ids(panel.prefix .. i)) do
@@ -482,6 +483,7 @@ local function draw_panel_overlay(panel, list)
   local row_h = math.floor(S.ROW_H * u)
   local frame_w = math.floor(S.FRAME_W * u)
   local x0, y0 = overlay_origin(panel, u, list)
+  panel.touch_rect = { x = x0, y = y0, w = frame_w, h = #list * row_h }
   local bx_off, _, bg, seg, bh = overlay_bar_geom(u, frame_w)
   local alliance_panel = panel == PANELS.alliance
   for i, m in ipairs(list) do
@@ -653,5 +655,15 @@ events.on("battle_message", function(_, target, message, param1)
   if not active then return end
   St.on_battle_message(target, message, param1)
 end)
+
+function M.touch_bounds()
+  local out = {}
+  if not active then return out end
+  for _, panel in pairs(PANELS) do
+    local b = panel.touch_rect or (ui.is_open(panel.win) and ui.bounds(panel.win, panel.canvas))
+    if b then out[#out + 1] = b end
+  end
+  return out
+end
 
 return M

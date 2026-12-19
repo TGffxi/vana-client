@@ -14,6 +14,7 @@ local HUD_PREFIX = "mui_where_"
 local HUD_PARTS = { "bg", "dir", "zone", "grid", "vana", "right", "server", "pct", "sr" }
 
 local active
+local touch_rect
 local last_sig, last_place, place_sig, dock_side, next_place_check
 local cached_net, next_net_sample
 local NET_UI_SEC = 3
@@ -183,6 +184,7 @@ local function refresh_window(c)
 end
 
 local function clear_overlay()
+  touch_rect = nil
   for _, k in ipairs(HUD_PARTS) do hud.remove(HUD_PREFIX .. k) end
 end
 
@@ -193,6 +195,7 @@ local function draw_overlay(c)
   local u = hud.screen().ui_scale or 1
   local x0, y0 = overlay_origin(u)
   local h = frame_h(c)
+  touch_rect = { x = x0, y = y0, w = W.FRAME_W * u, h = h * u }
   hud.rect(HUD_PREFIX .. "bg", { x = x0, y = y0, w = W.FRAME_W * u, h = h * u, colour = W.BACK,
     round = 4 * u, layer = 3 })
   local p = pieces(c)
@@ -274,5 +277,12 @@ events.on("zone_change", function()
   last_sig = nil
 end)
 events.on("weather_change", function() last_sig = nil end)
+
+function M.touch_bounds()
+  if not active then return {} end
+  if touch_rect then return { touch_rect } end
+  local b = ui.is_open(WIN) and ui.bounds(WIN, CANVAS)
+  return b and { b } or {}
+end
 
 return M

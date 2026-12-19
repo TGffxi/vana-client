@@ -16,3 +16,8 @@ Pending: IBolken nameplates, Catmato window styling, Akreao graphics menu and GP
 - Cocien heat fix 5ecfd73 adapted: 60 FPS default, one-time migration of 300 FPS, quieter logging.
 - Akreao-inspired Enhanced Graphics settings page groups the existing renderer's real options (shadow quality, AO, material maps, colour grading, SMAA, neural rendering, draw distance). This does not add unsupported graphics capabilities. Bloom/reflections/fog/DoF etc. require independent renderer port and profiling.
 - Catmato's curved neon-bracket corrections and principal top-edge fixes are already present in the imported base; the remaining hunk needs separate review.
+
+## Revised scope: preserve the existing Android renderer
+The full Akreao renderer integration is suspended and retained separately as an archival source candidate, not a release base. This UI branch is the continuing integration base. Keep the existing render and fx trees, dependencies and Android native startup. Keep Cocien thermal defaults, the existing graphics options, and the Enhanced Graphics settings grouping. Do not port Akreao shaders, renderer pipelines, or alter existing asynchronous pipeline behavior.
+
+Touch Controls 2.2 and Mobile UI 0.1.41 exchange cached HUD geometry via a read-only mod service. The target, party and location overlays and visible bag/dock canvases reserve touch-control space. A control intersected by a newly reported overlay releases its held keys; the overlay gets future taps. The chat caps its height to the usable screen. Existing independently installed Mobile UI copies are not overwritten automatically. These are source changes, pending Android device validation. The inherited renderer is not modified.

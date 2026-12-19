@@ -35,6 +35,20 @@ local function protected_rects()
   end
   local chat=ui.native.rect("chat")
   if chat and chat.shown then add(chat.room or chat,"chat") end
+  -- Mobile UI's HUD overlays are not native panels; avoid taking their fingers.
+  -- Missing/disabled older Mobile UI is a normal case.
+  if mods and mods.call then
+    local ok, regions = pcall(mods.call, "mobile-ui", "touch_regions")
+    if ok and type(regions) == "table" then
+      for i,r in ipairs(regions) do
+        if i > 12 then break end
+        if type(r) == "table" and type(r.x) == "number" and type(r.y) == "number"
+          and type(r.w) == "number" and type(r.h) == "number" then
+          add(r,"mobile-ui")
+        end
+      end
+    end
+  end
   return out
 end
 local function stop()

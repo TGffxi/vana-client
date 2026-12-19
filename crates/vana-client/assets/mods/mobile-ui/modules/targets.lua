@@ -13,6 +13,7 @@ local PLACE = "mui_targets_place"
 local active
 local last_sig, last_place, place_sig, dock_side
 local overlay_n = 0
+local touch_rect
 local next_poll, next_place_check = 0, 0
 local rows = {}
 
@@ -208,6 +209,7 @@ local function part_ids(i)
 end
 
 local function clear_overlay()
+  touch_rect = nil
   for i = 1, overlay_n do
     for _, id in ipairs(part_ids(i)) do
       hud.off(id)
@@ -224,6 +226,7 @@ local function draw_overlay(list)
   if overlay_n == 0 then return end
   local u = hud.screen().ui_scale or 1
   local x0, y0 = overlay_origin(u, #list)
+  touch_rect = { x = x0, y = y0, w = S.FRAME_W * u, h = (S.PAD + #list * S.ROW_H) * u }
   local function at(x, y) return x0 + x * u, y0 + y * u end
   for i, r in ipairs(list) do
     local base = PREFIX .. i
@@ -349,5 +352,12 @@ events.on("zone_change", function()
   Debuffs.clear()
   last_sig = nil
 end)
+
+function M.touch_bounds()
+  if not active then return {} end
+  if touch_rect then return { touch_rect } end
+  local b = ui.is_open(WIN) and ui.bounds(WIN, CANVAS)
+  return b and { b } or {}
+end
 
 return M

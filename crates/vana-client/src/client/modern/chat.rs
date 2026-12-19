@@ -1179,6 +1179,9 @@ pub fn draw(p: &mut Panels, v: &ChatView, s: Shown, lift: bool) {
     let space = if v.input.is_some() { row.max(LINE_PAD + TAB_RISE) } else { row };
     let over = if lift { space - row } else { 0.0 };
     let lift = if lift { row + space } else { 0.0 };
+    // Cap the previously visible rows when Android's usable screen shrinks.
+    let cap = ((p.ctx.content_rect().height() - chrome(m) - over) / row.max(1.0)).floor().max(1.0);
+    let s = Shown { rows: s.rows.min(cap), full: s.full.min(cap), ..s };
     let total = chrome(m) + s.rows * row + over;
     let full = chrome(m) + s.full * row + over;
     if total < 0.5 {

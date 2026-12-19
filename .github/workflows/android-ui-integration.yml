@@ -17,15 +17,21 @@ jobs:
       CARGO_TERM_COLOR: always
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
       - name: Dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpipewire-0.3-dev libclang-dev libasound2-dev libudev-dev pkg-config lua5.4
+      - name: Verify unchanged graphics engine
+        run: git diff --exit-code 0833df0c0031e96804520ed315df427a41d19469 HEAD -- crates/vana-client/src/render crates/vana-client/src/fx Cargo.lock crates/vana-client/Cargo.toml
       - name: Touch and Mobile UI syntax
         run: |
           cd crates/vana-client/assets/touch-controls
           for f in init.lua src/*.lua tests/*.lua; do luac5.4 -p "$f"; done
           lua5.4 tests/cancel.lua
           cd ../mods/mobile-ui
+          find . -name '*.lua' -print0 | xargs -0 -n1 luac5.4 -p
+          cd ../vc-vanagear
           find . -name '*.lua' -print0 | xargs -0 -n1 luac5.4 -p
       - uses: Swatinem/rust-cache@v2
       - name: Compile host library and UI tools
@@ -42,3 +48,7 @@ jobs:
         run: |
           cargo test -p vana-client --profile ci-test --locked mod_tests -- --nocapture
           cargo test -p vana-client --profile ci-test --locked repo_commands_declared -- --nocapture
+      - name: VanaGear regression tests
+        env:
+          VANA_MOD_TEST: vc-vanagear
+        run: cargo test -p vana-client --profile ci-test --locked mod_tests -- --nocapture

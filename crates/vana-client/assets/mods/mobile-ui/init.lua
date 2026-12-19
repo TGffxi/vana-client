@@ -24,3 +24,29 @@ events.on("settings_changed", sync)
 commands.register("mui-rema-scan", function()
   RemaScan.run(true)
 end)
+
+-- Expose only geometry, not game or account data, for TGffxi Touch Controls.
+local touch_regions = {}
+local function publish_regions()
+  local out = {}
+  if settings.get("on") then
+    for _, m in ipairs({ party, targets, where }) do
+      for _, b in ipairs(m.touch_bounds()) do
+        if b and b.x and b.y and b.w and b.h then
+          out[#out + 1] = { x=b.x, y=b.y, w=b.w, h=b.h }
+        end
+      end
+    end
+    for _, pair in ipairs({ {"mui_dock", "c"}, {"mui_bags", "grid"} }) do
+      if ui.is_open(pair[1]) then
+        local b = ui.bounds(pair[1], pair[2])
+        if b then out[#out + 1] = { x=b.x, y=b.y, w=b.w, h=b.h } end
+      end
+    end
+  end
+  touch_regions = out
+end
+events.on("frame", publish_regions)
+events.on("settings_changed", function() touch_regions = {} end)
+events.on("logout", function() touch_regions = {} end)
+mods.provide("touch_regions", function() return touch_regions end)
