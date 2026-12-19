@@ -239,7 +239,6 @@ function M.resolve(wants, opt)
     if not pend or now - pend.at > M.SENT_HOLD then return false end
     if w.remove then return pend.index == 0 end
     if pend.index == 0 then return false end
-    local r = M.record(pend.id)
     return M.piece_fits(pend, w, items, opt)
   end
   for slot, w in pairs(wants) do
