@@ -19,7 +19,8 @@ android {
     compileSdk 35
 
     defaultConfig {
-        applicationId "org.vanaclient"
+        // Isolated test package: keep the existing signed Vana Client and its data installed.
+        applicationId "org.vanaclient.loginfix"
         minSdk 26
         targetSdk 35
         versionCode 2
