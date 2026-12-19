@@ -46,8 +46,12 @@ jobs:
             echo "Missing permanent Android release keystore in Actions secrets. No debug-signed APK will be published."
             exit 1
           fi
-          cert="$(sed -n 's/^certificate_sha256=//p' android/release-request.txt)"
-          [[ "$cert" =~ ^[0-9a-f]{64}$ ]] || { echo "Missing or invalid pinned signing certificate"; exit 1; }
+          cert="$(cat android/release-certificate.sha256)"
+          [[ "$cert" =~ ^[0-9a-f]{64}$ ]] || { echo "Missing or invalid permanent signing certificate"; exit 1; }
+          if [[ -f android/release-request.txt ]]; then
+            requested_cert="$(sed -n 's/^certificate_sha256=//p' android/release-request.txt)"
+            [[ "$requested_cert" == "$cert" ]] || { echo "Release request certificate differs from permanent pin"; exit 1; }
+          fi
           echo "certificate=$cert" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=$ver" >> "$GITHUB_OUTPUT"

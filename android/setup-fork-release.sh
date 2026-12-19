@@ -35,6 +35,12 @@ if [[ -n "$request_sha" ]]; then
   pinned="$(gh api "repos/$REPO/contents/$REQUEST?ref=$BRANCH" --jq .content | base64 -d | sed -n 's/^certificate_sha256=//p')"
   [[ "$pinned" =~ ^[0-9a-f]{64}$ ]] || die "Vorhandener Zertifikat-Pin ungueltig."
 fi
+if gh api "repos/$REPO/contents/android?ref=$BRANCH" --jq '.[].name' | grep -Fx 'release-certificate.sha256' >/dev/null; then
+  permanent="$(gh api "repos/$REPO/contents/android/release-certificate.sha256?ref=$BRANCH" --jq .content | base64 -d | tr -d '\r\n')"
+  [[ "$permanent" =~ ^[0-9a-f]{64}$ ]] || die "Permanenter Zertifikat-Pin ungueltig."
+  [[ -z "$pinned" || "$pinned" == "$permanent" ]] || die "Release-Anfrage stimmt nicht mit permanentem Pin ueberein."
+  pinned="$permanent"
+fi
 mkdir -p "$DIR"; chmod 700 "$DIR"
 if [[ ! -e "$KEY" && ! -e "$PASS" ]]; then
   if [[ -n "$pinned" ]] || grep -q '^VANA_ANDROID_' <<<"$names"; then

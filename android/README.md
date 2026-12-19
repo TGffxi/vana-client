@@ -83,3 +83,7 @@ The experimental `ui-rework` / `akreao` UI and graphics changes are **optional**
 ## One-time TGffxi release signing
 
 Run `bash android/setup-fork-release.sh` locally (Termux or a machine with GitHub CLI and Java). The script creates or reuses the permanent signing key in a private local directory, uploads encrypted GitHub Actions secrets via `gh secret set`, then creates an explicit release request on the Android branch. It refuses to generate a replacement when signing material already exists remotely. Back up the entire private signing directory securely, including its password file. Never commit or share the private key or password. The request stores only the public certificate SHA-256 and a unique request identifier; the release workflow verifies the APK against that certificate. Changing workflow code alone does not start a release. A new version or explicit request triggers it.
+
+
+### Permanent TGffxi certificate
+The owner provisioned the four Android signing secrets from Termux. The public SHA-256 certificate fingerprint is fixed in `android/release-certificate.sha256`. The release workflow checks every APK against this independent pin and rejects a conflicting release request. Never replace the pin or the private signing key as part of routine updates. This file is not a release trigger. Preserve this configuration when merging integration branches. A version bump or explicit release request still starts the release workflow; neither was made by the certificate setup commit. The first release must verify the actual signer.
