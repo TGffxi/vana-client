@@ -44,6 +44,10 @@ args = "<command>"
 help = "Spellcast's commands, for the loaded file."
 args = "<command>"
 
+[commands.gcdisplay]
+help = "Toggles the imported Ashita profile display, if available."
+args = ""
+
 [commands.gearshift]
 help = "Opens the set builder's window."
 args = ""
