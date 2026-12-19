@@ -16,6 +16,7 @@ local buffer, interim = {}, {}
 local current = "N/A"
 local action, pet_action = nil, nil
 local disabled = {}
+local profile_aliases, pending_mode_commands = {}, {}
 local lock = nil          -- {set, ends}
 local delayed = nil       -- {set, ends}
 local debug = false
@@ -543,6 +544,7 @@ function M.unload()
   if display then display.clear() end
   display, source_path, native_state, saved_modes, native_haste, common_includes = nil, nil, nil, nil, nil, nil
   disabled = {}
+  profile_aliases, pending_mode_commands = {}, {}
   env, profile, M.file, action, buffer, interim, lock, delayed = nil, nil, nil, nil, {}, {}, nil, nil
 end
 
@@ -658,6 +660,9 @@ end
 -- The send tick: actions past their estimate end, a delayed mid set goes, and HandleDefault runs while idle.
 function M.tick()
   if not profile then return end
+  local queued = pending_mode_commands
+  pending_mode_commands = {}
+  for _, args in ipairs(queued) do M.command(args) end
   if native_state then native_state.refresh() end
   local now = clock()
   if action and now > action.ends then action = nil end
@@ -718,6 +723,29 @@ function M.command(args)
   end
 end
 
+-- Only user-facing equipment/display modes are eligible for profile aliases.
+-- Arbitrary commands, native command replacement and alias chaining are excluded.
+local mode_aliases = {}
+for name in ("ammo autodw automa brdbonus bullet burst dt element fight fishset " ..
+  "geobonus hpset kite meleeset mh mwep nukeset oh phalanxset proc pupmode " ..
+  "rwep rrset shield sir sub tankset th ullr weapon weaponlock wsdistance"):gmatch("%S+") do
+  mode_aliases[name] = true
+end
+
+function M.typed(line)
+  if not profile then return end
+  local t = compat.tokens(line)
+  local word = (t[1] or ""):lower()
+  local alias = word:match("^/([%w_]+)$")
+  if not alias or not profile_aliases[alias] then return end
+  -- Defer profile handlers and storage writes to the mod phase.
+  if #pending_mode_commands >= 32 then return false end
+  local args = { "fwd", alias }
+  for i = 2, #t do args[#args + 1] = t[i] end
+  pending_mode_commands[#pending_mode_commands + 1] = args
+  return false
+end
+
 -- Ashita's chat commands from profiles: /lac, /bind, others to the game.
 run_command = function(cmd)
   local t = compat.tokens(tostring(cmd))
@@ -730,7 +758,15 @@ run_command = function(cmd)
   elseif w == "/unbind" and t[2] then
     pcall(binds.unset, t[2])
   elseif w == "/alias" then
-    log.debug("ashitacast: " .. cmd)
+    local name = (t[2] or ""):lower():match("^/([%w_]+)$")
+    if (t[2] or ""):lower() == "del" then
+      local old = (t[3] or ""):lower():match("^/([%w_]+)$")
+      if old then profile_aliases[old] = nil end
+    elseif name and mode_aliases[name] and #t == 5
+      and (t[3] or ""):lower() == "/lac" and (t[4] or ""):lower() == "fwd"
+      and (t[5] or ""):lower() == name then
+      profile_aliases[name] = true
+    end
   elseif w ~= "" then
     commands.run(cmd)
   end

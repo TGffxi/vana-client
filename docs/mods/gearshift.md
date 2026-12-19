@@ -146,3 +146,8 @@ Imported GCDisplay profiles with the standard toggle/cycle API remember equipmen
 ### Native J-Haste estimate (compatibility branch)
 
 If no original J-Haste.lua resolves, `gFunc.LoadFile("common/J-Haste.lua")` and `require("common/J-Haste")` return the same profile-scoped native adapter. This is a limited, NIN-oriented equipment calculation, not full J-Haste emulation. It reads current buff counts and assumes high-level job traits and capped gear haste (configurable via `gearHaste`). Haste I is the default assumption for status 33; Haste II can be explicitly selected through `hasteTier = 2`. March/Geo potency is estimated from `brdBonus` and `geoBonus`. Exact action-derived potency, Samba, level-sync traits and martial arts remain unsupported. `estimated` is true. The selector chooses the best total at or below the requested DW budget without counting a slot twice. Existing original modules take precedence; keep backups outside the search path when trying the native replacement.
+
+
+### Original equipment shortcuts (LuAshitacast compatibility branch)
+
+Existing profile declarations such as `/alias /dt /lac fwd dt` and `/alias /mh /lac fwd mh` can register profile-local equipment shortcuts. For supported equipment modes, type the shortcut normally; Gearshift forwards it to the active profile in the mod phase. Quoted arguments are preserved. Aliases disappear when the profile unloads, and only matching, allowlisted equipment-mode aliases are accepted. Arbitrary command aliases and automatic action shortcuts are not part of this adapter. Use the existing `/lac fwd` interface for other profile commands.

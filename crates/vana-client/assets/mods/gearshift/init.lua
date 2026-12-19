@@ -66,6 +66,8 @@ packets.on_out(0x01A, on_out)
 packets.on_out(0x037, on_out)
 
 filters.typed(function(line)
+  local mode = lac.typed(line)
+  if mode ~= nil then return mode end
   gs.typed(line)
   local r = acxml.typed(line)
   if r ~= nil then return r end

@@ -424,3 +424,43 @@ FILES["ashitacast/Tester_100/Shared.lua"] = [=[
 ]=]
 assert(lac.load("ashitacast/Tester_100/Shared.lua"))
 lac.unload()
+
+
+-- Existing profile equipment aliases are local, explicit and defer to the mod phase.
+FILES["ashitacast/Tester_100/ManualModes.lua"] = [[
+  local function alias(cmd)
+    AshitaCore:GetChatManager():QueueCommand(-1, cmd)
+  end
+  return {
+    OnLoad = function()
+      alias("/alias /MH /lac fwd MH")
+      alias("/alias /dt /lac fwd dt")
+      alias("/alias /say /lac fwd say")
+      alias("/alias /oh /lac fwd dt")
+      alias("/alias /kite /ma Cure <me>")
+    end,
+    HandleCommand = function(args)
+      print(table.concat(args, "|"))
+    end,
+  }
+]]
+assert(lac.load("ashitacast/Tester_100/ManualModes.lua"))
+local before = #said
+assert(lac.typed('/MH "Example Sword"') == false)
+assert(lac.typed("/dt") == false)
+assert(#said == before)
+assert(lac.typed("/say hi") == nil)
+assert(lac.typed("/oh") == nil)
+assert(lac.typed("/kite") == nil)
+assert(lac.typed("//mh") == nil)
+lac.tick()
+assert(said[#said - 1]:find("mh|Example Sword", 1, true))
+assert(said[#said]:find("dt", 1, true))
+lac.unload()
+assert(lac.typed("/dt") == nil)
+assert(lac.load("ashitacast/Tester_100/ManualModes.lua"))
+assert(lac.typed("/dt") == false)
+local count = #said
+lac.unload()
+lac.tick()
+assert(#said == count)
