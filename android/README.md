@@ -56,31 +56,23 @@ That creates `~/.config/vana-client-android/release.keystore` and writes `androi
 
 Release builds pick up signing automatically. Override paths with `VANA_ANDROID_KEYSTORE` and related env vars (see `android/local.properties.example`).
 
-CI (`.github/workflows/android.yml`) builds a debug-signed APK unless the repository has these Actions secrets, then a release-signed one:
+The TGffxi release workflow requires a permanent keystore in Actions secrets; it never publishes a debug-signed APK.
 
-- `VANA_ANDROID_KEYSTORE_BASE64`: the keystore file, `base64 -w0 release.keystore`
+- `VANA_ANDROID_KEYSTORE_BASE64`: base64 of the keystore
 - `VANA_ANDROID_KEYSTORE_PASSWORD`, `VANA_ANDROID_KEY_PASSWORD`
-- `VANA_ANDROID_KEY_ALIAS` (`vana-client` from `gen-signing-key.sh`)
+- `VANA_ANDROID_KEY_ALIAS`: usually `vana-client`
 
-## Building
+Keep a private backup. The permanent package ID is `org.vanaclient.tgffxi`; the original upstream app has a different identity and can stay installed. Select the existing shared FFXI game directory once. Later TGffxi releases update the same package and preserve its private configuration and mods.
 
-`release/build-android-apk.sh` cross-compiles `libvana_client.so` (NDK 27, `cargo-ndk`) and packages the APK with Gradle as `target/assets/vana-client-android-aarch64.apk`; `VANA_ANDROID_APK_VARIANT=release` builds the signed release. Game files are never part of the APK.
+## Building and publishing
 
-Set `VANA_ANDROID_RELEASE_TAG=android-v1.0.14-rc4` when packaging locally so the APK's `versionName` matches the GitHub tag (the title **Update** window compares against those tags).
+`release/build-android-apk.sh` builds the ARM64 APK. For a signed local release, use `VANA_ANDROID_APK_VARIANT=release` and the permanent keystore. The version is read from `android/release-version.txt` unless explicitly overridden.
 
-### GitHub Actions
-
-**Actions → Android → Run workflow** (default branch `android`):
-
-- **release_tag** — required. Use `android-v1.0.15-rc5`, or just `1.0.15-rc5` (the workflow adds the `android-v` prefix). Sets `versionName` to match and titles the release **Android 1.0.15-rc5**.
-- **publish** — creates or updates a GitHub Release and attaches the APK (re-upload replaces the file on an existing tag).
-- **prerelease** — leave on for release candidates.
-
-A **push** to `android` or a **pull request** only uploads a workflow artifact; it does not publish a release. **Release builds** is for desktop binaries upstream; use **Android** for APKs.
+On the `android` branch, increase `android/release-version.txt` (numeric major.minor.patch) to trigger the signed release workflow. The Android versionCode increases with it. The workflow runs regression tests, verifies the APK signature, package and version, then creates an immutable `android-vX.Y.Z` release with its checksum. If signing is not configured, publication stops; no debug APK substitutes for it. Never overwrite an existing version or rotate the signing key casually.
 
 ## In-app updates
 
-On the title screen, **Update** checks `arusiasotto/vana-client` for the newest `android-v*` release with `vana-client-android-aarch64.apk`, downloads it, and opens the system installer. Game-file patches still come from the PlayOnline patch server. Override the repo with `VANA_RELEASE_REPO` for test builds.
+The title screen Update checks `TGffxi/vana-client` for the latest Android release. The system installer enforces package and signing-key continuity when updating the installed fork. Game files continue to use the PlayOnline patch server.
 
 ## Upstream rebases & optional experimental UI
 
