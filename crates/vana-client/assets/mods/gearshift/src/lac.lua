@@ -10,7 +10,7 @@ local LAC = names.LAC
 
 local M = {}
 
-local env, profile, display, source_path, native_state, saved_modes, native_haste
+local env, profile, display, source_path, native_state, saved_modes, native_haste, common_includes
 M.file = nil
 local buffer, interim = {}, {}
 local current = "N/A"
@@ -48,7 +48,11 @@ local function call(name, ...)
   current = name
   if env.gSettings.SafeCall ~= false then
     local ok, err = pcall(f, ...)
-    if not ok then say(name .. ": " .. tostring(err)) end
+    if not ok then
+      say(name .. ": " .. tostring(err))
+      current = prev
+      return false
+    end
   else
     f(...)
   end
@@ -470,13 +474,20 @@ function M.load_file(path)
     if fallback then return fallback end
     say("file not found: " .. path) return nil
   end
+  -- These shared state libraries are imported by both the job file and
+  -- its includes. Reinitializing them splits toggle state and leaks HUDs.
+  local name = f:lower():match("/common/([^/]+)$")
+  local shared = name == "gcdisplay.lua" or name == "gcinclude.lua" or name == "j-haste.lua"
+  if shared and common_includes[f] ~= nil then return common_includes[f] end
   local ok, v = execute_file(f)
   if not ok then say(f .. ": " .. tostring(v)) return nil end
+  if shared and type(v) == "table" then common_includes[f] = v end
   return v
 end
 
 local function make_env()
   local e = {}
+  common_includes = {}
   for _, k in ipairs({ "type", "tonumber", "pairs", "ipairs", "next", "select", "assert", "error", "pcall", "xpcall",
     "setmetatable", "getmetatable", "rawset", "rawget", "rawequal", "rawlen", "os", "coroutine", "utf8" }) do
     e[k] = _G[k]
@@ -513,6 +524,7 @@ local function make_env()
       end
       error("could not load module: " .. name, 2)
     end
+    if common_includes[f] ~= nil then return common_includes[f] end
     if modules[f] ~= nil then return modules[f] end
     if loading[f] then error("circular module dependency: " .. name, 2) end
     loading[f] = true
@@ -529,7 +541,8 @@ end
 function M.unload()
   if profile then call("OnUnload") end
   if display then display.clear() end
-  display, source_path, native_state, saved_modes, native_haste = nil, nil, nil, nil, nil
+  display, source_path, native_state, saved_modes, native_haste, common_includes = nil, nil, nil, nil, nil, nil
+  disabled = {}
   env, profile, M.file, action, buffer, interim, lock, delayed = nil, nil, nil, nil, {}, {}, nil, nil
 end
 
@@ -555,11 +568,16 @@ function M.load(path)
   end
   profile, M.file = p, path
   env.gProfile = p
-  say("loaded profile " .. path)
-  if type(p) == "table" then
-    p.FilePath, p.FileName = path, path:match("[^/]+$")
-    call("OnLoad")
+  p.FilePath, p.FileName = path, path:match("[^/]+$")
+  if p.OnLoad ~= nil then
+    local ok, loaded = pcall(call, "OnLoad")
+    if not ok or not loaded then
+      say("profile initialization failed: " .. path .. (ok and "" or (": " .. tostring(loaded))))
+      M.unload()
+      return false
+    end
   end
+  say("loaded profile " .. path)
   if type(env.gcdisplay) == "table" then
     saved_modes = require("src.profile_modes").open(fs, json, game.player(), path, env.gcdisplay, say)
     if saved_modes then saved_modes.restore() end

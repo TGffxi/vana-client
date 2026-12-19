@@ -402,3 +402,25 @@ FILES["ashitacast/Tester_100/Estimate.lua"] = [[
 ]]
 assert(lac.load("ashitacast/Tester_100/Estimate.lua"))
 lac.unload()
+
+
+-- Imported profile initialization errors are not reported as successful loads.
+FILES["ashitacast/Tester_100/InitError.lua"] = [[
+  return { OnLoad = function() error("initialization failed in fixture") end }
+]]
+assert(not lac.load("ashitacast/Tester_100/InitError.lua"))
+assert(not lac.loaded())
+assert(table.concat(said, " | "):find("initialization failed in fixture", 1, true))
+-- Shared GCDisplay is loaded only once even when both profile and include import it.
+FILES["ashitacast/Tester_100/common/gcdisplay.lua"] = [[return {}]]
+FILES["ashitacast/Tester_100/common/gcinclude.lua"] = [[
+  return { display = gFunc.LoadFile("common/gcdisplay.lua") }
+]]
+FILES["ashitacast/Tester_100/Shared.lua"] = [=[
+  local gc = gFunc.LoadFile("common/gcinclude.lua")
+  local display = gFunc.LoadFile("common\\gcdisplay.lua")
+  assert(gc.display == display and display == require("common.gcdisplay"))
+  return {}
+]=]
+assert(lac.load("ashitacast/Tester_100/Shared.lua"))
+lac.unload()
