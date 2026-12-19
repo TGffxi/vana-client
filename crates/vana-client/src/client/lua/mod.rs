@@ -26,6 +26,7 @@ mod vm;
 pub(super) mod window;
 
 pub(in crate::client) use input::combo_label;
+pub(in crate::client) use skin::Skin;
 pub(in crate::client) use state::Placed;
 
 use super::World;
@@ -700,8 +701,67 @@ fn ensure_touch_controls(mods_root: &Path, data_root: &Path, cfg: &mut crate::co
     false
 }
 
+// Mobile UI is optional. Do not grant the upstream mod's actions, automation or packet permissions on install.
+#[cfg(target_os = "android")]
+const MOBILE_UI_FILES: &[(&str, &str)] = &[
+    ("data/status_duration.tsv", include_str!("../../../assets/mods/mobile-ui/data/status_duration.tsv")),
+    ("init.lua", include_str!("../../../assets/mods/mobile-ui/init.lua")),
+    ("mod.toml", include_str!("../../../assets/mods/mobile-ui/mod.toml")),
+    ("modules/bags.lua", include_str!("../../../assets/mods/mobile-ui/modules/bags.lua")),
+    ("modules/bags/categories.lua", include_str!("../../../assets/mods/mobile-ui/modules/bags/categories.lua")),
+    ("modules/bags/match.lua", include_str!("../../../assets/mods/mobile-ui/modules/bags/match.lua")),
+    ("modules/bags/organize.lua", include_str!("../../../assets/mods/mobile-ui/modules/bags/organize.lua")),
+    ("modules/bags/rema_scan.lua", include_str!("../../../assets/mods/mobile-ui/modules/bags/rema_scan.lua")),
+    ("modules/bags/style.lua", include_str!("../../../assets/mods/mobile-ui/modules/bags/style.lua")),
+    ("modules/dock.lua", include_str!("../../../assets/mods/mobile-ui/modules/dock.lua")),
+    ("modules/dock/opts.lua", include_str!("../../../assets/mods/mobile-ui/modules/dock/opts.lua")),
+    ("modules/dock/scan.lua", include_str!("../../../assets/mods/mobile-ui/modules/dock/scan.lua")),
+    ("modules/dock/style.lua", include_str!("../../../assets/mods/mobile-ui/modules/dock/style.lua")),
+    ("modules/dock/util.lua", include_str!("../../../assets/mods/mobile-ui/modules/dock/util.lua")),
+    ("modules/frame.lua", include_str!("../../../assets/mods/mobile-ui/modules/frame.lua")),
+    ("modules/native_hide.lua", include_str!("../../../assets/mods/mobile-ui/modules/native_hide.lua")),
+    ("modules/notify.lua", include_str!("../../../assets/mods/mobile-ui/modules/notify.lua")),
+    ("modules/party.lua", include_str!("../../../assets/mods/mobile-ui/modules/party.lua")),
+    ("modules/party/status.lua", include_str!("../../../assets/mods/mobile-ui/modules/party/status.lua")),
+    ("modules/party/style.lua", include_str!("../../../assets/mods/mobile-ui/modules/party/style.lua")),
+    ("modules/status_packets.lua", include_str!("../../../assets/mods/mobile-ui/modules/status_packets.lua")),
+    ("modules/targets.lua", include_str!("../../../assets/mods/mobile-ui/modules/targets.lua")),
+    ("modules/targets/combat.lua", include_str!("../../../assets/mods/mobile-ui/modules/targets/combat.lua")),
+    ("modules/targets/debuffs.lua", include_str!("../../../assets/mods/mobile-ui/modules/targets/debuffs.lua")),
+    ("modules/targets/duration.lua", include_str!("../../../assets/mods/mobile-ui/modules/targets/duration.lua")),
+    ("modules/targets/style.lua", include_str!("../../../assets/mods/mobile-ui/modules/targets/style.lua")),
+    ("modules/where.lua", include_str!("../../../assets/mods/mobile-ui/modules/where.lua")),
+    ("modules/where/netstat.lua", include_str!("../../../assets/mods/mobile-ui/modules/where/netstat.lua")),
+    ("modules/where/style.lua", include_str!("../../../assets/mods/mobile-ui/modules/where/style.lua")),
+];
+
+#[cfg(target_os = "android")]
+fn ensure_bundled_mobile_ui(root: &Path) {
+    let dir = root.join("mobile-ui");
+    // Never overwrite an existing user installation or its settings.
+    if dir.join("mod.toml").is_file() {
+        return;
+    }
+    for &(rel, content) in MOBILE_UI_FILES.iter().filter(|(p, _)| *p != "mod.toml")
+        .chain(MOBILE_UI_FILES.iter().filter(|(p, _)| *p == "mod.toml"))
+    {
+        let path = dir.join(rel);
+        if let Some(parent) = path.parent()
+            && let Err(e) = std::fs::create_dir_all(parent)
+        {
+            log::warn!("mobile-ui mkdir {}: {e}", parent.display());
+            return;
+        }
+        if let Err(e) = std::fs::write(&path, content) {
+            log::warn!("mobile-ui write {}: {e}", path.display());
+            return;
+        }
+    }
+}
+
 #[cfg(target_os = "android")]
 pub(in crate::client) fn ensure_android_defaults(cfg: &mut crate::config::Config) {
+    ensure_bundled_mobile_ui(&mods_dir());
     if ensure_touch_controls(&mods_dir(), &data_dir(), cfg) {
         let _ = cfg.save();
     }
@@ -3622,6 +3682,9 @@ mod tests {
             r#"ui.native.hide("command")"#,
             r#"ui.skin.sprite("nope", false)"#,
             r#"ui.skin.colour("nope", false)"#,
+            r#"ui.skin.metric("nope", 1)"#,
+            r#"ui.skin.metric("ui", 400)"#,
+            r#"ui.skin.metric("ui", "big")"#,
             r#"hud.rect("r", {anchor = "nope"})"#,
         ] {
             assert!(run(&a, bad).is_err(), "{bad}");
@@ -3643,6 +3706,16 @@ mod tests {
         }
         host.info.borrow_mut().skin.forget("a");
         assert_eq!((host.info.borrow().skin.ver, host.info.borrow().skin.colours.len()), (2, 0));
+        // A size is its mod's as a colour is: the newest in use, a release giving the one before it back.
+        run(&a, r#"ui.skin.metric("ui", 14); ui.skin.metric("pad", 0.5)"#).unwrap();
+        run(&b, r#"ui.skin.metric("ui", 20)"#).unwrap();
+        let text = || host.info.borrow().skin.metrics.get("ui").and_then(|v| v.last()).map(|e| e.1);
+        assert_eq!(text(), Some(20.0));
+        run(&b, r#"ui.skin.metric("ui", false)"#).unwrap();
+        assert_eq!(text(), Some(14.0));
+        assert_eq!(a.lua.load(r#"return ui.skin.list().metrics.ui.standard"#).eval::<f32>().unwrap(), 16.0);
+        run(&a, r#"ui.skin.reset()"#).unwrap();
+        assert!(host.info.borrow().skin.metrics.is_empty());
         host.set_native_rects(vec![("party".into(), [1.0, 2.0, 3.0, 4.0])], Vec::new());
         assert_eq!(
             a.lua

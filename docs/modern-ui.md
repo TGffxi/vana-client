@@ -185,7 +185,9 @@ Milestone 1:
   any size, nine-slices, gauges), `hud.rs` (the panels from views gathered from the World), `chat.rs`, `command.rs`,
   `combat.rs`, `mod.rs` (the layer, zoom, panels with saved places), `shot.rs` (`vana-client modern-shot
   [--backdrop PNG] --out PNG`: the panels with sample values and every frame, offscreen).
-- egui's zoom follows the window height against 1080, times Settings > Client > Interface Size (config modern_scale,
+- egui's zoom follows the window's shorter side against 1080 (the height of a window wider than tall; the width of
+  one turned upright, 2026-12-07, so a screen that turns keeps the interface's size), times Settings > Client >
+  Interface Size (config modern_scale,
   20 .. 150% in 5% steps, default 60%). egui multiplies the monitor's scale in, so the same size is twice as large
   on a 200% desktop: the steps under 50% are for those (30% at 200% and 20% at 300% take the share of the window that
   60% takes at 100%), and a first start picks its size over the system's scale (client/screen.rs).
@@ -542,6 +544,27 @@ Milestone 1:
 - Panel Opacity (2026-10-27, Settings > Client, config modern_opacity, default 85 %): every window background the layer
   paints (the frame gradient, the other border styles' fill, the edge windows, the auto-translate list); borders and
   text stay opaque.
+- Touch sizes (2026-12-07; theme sizes since 2026-12-15, no setting): the layer's rows, buttons, tabs, fields and
+  sliders at a finger's size come from two theme sizes, `[sizes] rows` (a share of each row's height, 0.6 .. 2) and
+  `target` (the least height of anything pressed, 0 .. 64 points), which a mod sets over the theme's with
+  `ui.skin.metric` (a touch layout: rows 1.5, target 44). `Theme::row(h)` gives a row's height from the one its
+  window was drawn for (times `rows`, and never under `target`, a thin row at most doubled) and `Theme::control(h)` a
+  small control's (`target` at least, no taller than it was); with neither set both give `h` back, and `modern-shot`
+  draws the same pictures as before. `modern-shot --touch` draws rows 1.5, target 44 and a finger. What a finger does
+  (its drag scrolls a list as a wheel does, its tap on a status icon shows a card) goes by what pressed last, a touch
+  or a mouse button (`Theme::touch`, `Modern::ui`), not by the sizes. Not sized by them: the HUD panels, and rows
+  with no height constant of their own. A window's width is not changed.
+- Controller badges (2026-12-07, kit.rs `pad_badge`, `pad_arrows`): while a controller is connected the cursor's
+  control carries the confirm button's badge (A) on its ring's corner (`kit::ring`, the cursor's row of `kit::list`),
+  a setting the cursor is on the d-pad's left and right, and the narrow windows' back buttons the cancel button's
+  (B). They stand in for the key help, which the narrow windows leave out. The letters are the default layout's;
+  another layout set in the Controller window still shows them. `modern-shot --pad` draws them.
+- The main menu's categories in place (2026-12-08, command.rs `draw`, mod.rs `narrow`): on a screen under 700
+  points across a category (Social, Journal, Map, System) opens in the menu's own panel, its rows where the menu's
+  were under a row that goes back (the cancel button's badge on it while a controller is connected), with the
+  category for the panel's title. The keys are the same: Left or Escape goes back. On a wider screen the submenu
+  opens beside the menu as before. Not drawn by `modern-shot` (the menu needs a world), and not seen in a running
+  client yet.
 - The creator (2026-10-27, modern/lobby.rs creator_screen over client/creator.rs and client/mod.rs, which keep every
   step's rules and keys): one panel where the select list sits, the step's help line and "n/7"; the step's choices as
   rows (the race by its group 6 name, Face / Hair as the stats line's words, the size, job and nation rows'
