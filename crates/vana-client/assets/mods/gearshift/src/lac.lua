@@ -12,6 +12,7 @@ local M = {}
 
 local env, profile, display, source_path, native_state, saved_modes, native_haste, common_includes
 M.file = nil
+local mode_panel
 local buffer, interim = {}, {}
 local current = "N/A"
 local action, pet_action = nil, nil
@@ -591,12 +592,17 @@ end
 local function execute_file(path)
   local source = fs.read(path)
   if type(source) ~= "string" then return false, "file not found: " .. path end
+  local helpers = require("src.gc_compat")
+  source = helpers.prepare(path, source)
   local chunk, err = load(source, "@" .. path, "t", env)
   if not chunk then return false, err end
   local previous = source_path
   source_path = path
   local ok, value = pcall(chunk)
   source_path = previous
+  if ok and type(value) == "table" and path:lower():match("/gcdisplay%.lua$") then
+    mode_panel = helpers.attach(value, say)
+  end
   return ok, value
 end
 
@@ -682,6 +688,7 @@ local function make_env()
 end
 
 function M.unload()
+  if mode_panel then mode_panel.close() mode_panel = nil end
   if profile then call("OnUnload") end
   if display then display.clear() end
   display, source_path, native_state, saved_modes, native_haste, common_includes = nil, nil, nil, nil, nil, nil
@@ -830,6 +837,10 @@ function M.command(args)
   if cmd == "fwd" then
     call("HandleCommand", { table.unpack(args, 2) })
     if saved_modes then saved_modes.save() end
+    if mode_panel then mode_panel.refresh() end
+  elseif cmd == "modes" then
+    if not mode_panel then say("No compatible GCDisplay modes loaded.") return end
+    mode_panel.toggle(function() if saved_modes then saved_modes.save() end end)
   elseif cmd == "load" then
     local f = args[2] and (find_file("ashitacast/", args[2]) or find_file("ashitacast/", args[2] .. ".lua")) or M.find()
     if f then M.load(f) else say("profile not found") end

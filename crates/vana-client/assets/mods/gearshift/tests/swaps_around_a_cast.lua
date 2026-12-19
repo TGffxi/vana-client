@@ -676,3 +676,57 @@ records[601].recast_id = 42
 assert(view.ability_by_timer(42) == nil)
 recast_state = nil
 assert(view:GetSpellTimer(1) == nil and view:GetAbilityTimer(0) == nil)
+
+
+-- Initialization uses the known compatibility block, not generic delayed action rewriting.
+local gc = require("src.gc_compat")
+local legacy = [[function gcinclude.Initialize()
+  gcdisplay.Initialize:once(2);
+  gcinclude.SetVariables:once(2);
+  gcinclude.SetAlias:once(2);
+end
+local function untouched() other:once(8) end]]
+local converted = gc.prepare("common/gcinclude.lua", legacy)
+assert(converted:find("gcinclude.SetVariables()",1,true))
+assert(converted:find("other:once(8)",1,true))
+assert(gc.prepare("other.lua",legacy) == legacy)
+local old_ui = ui
+local visible, rendered_spec, handler = false, nil, nil
+ui = {
+  window=function(_, spec) rendered_spec=spec end,
+  open=function() visible=true end, close=function() visible=false end,
+  is_open=function() return visible end,
+  on=function(_, cb) handler=cb end
+}
+local init_count, save_count = 0, 0
+local values = {}
+local d = {
+  Initialize=function() init_count=init_count+1 end,
+  CreateToggle=function(n,v) values[n]=v end,
+  GetToggle=function(n) return values[n] end,
+  AdvanceToggle=function(n) values[n]=not values[n] end,
+  CreateCycle=function(n,v) values[n]=v[1] end,
+  GetCycle=function(n) return values[n] end,
+  AdvanceCycle=function(n) values[n]="Hybrid" end,
+}
+local menu=gc.attach(d,error)
+d.Initialize()
+d.Initialize()
+assert(init_count == 1)
+d.CreateToggle("DTset",false)
+d.CreateToggle("AutoNIN",false)
+d.CreateCycle("MeleeSet",{"Default","Hybrid"})
+menu.toggle(function() save_count=save_count+1 end)
+assert(visible and #rendered_spec.elements == 3)
+handler(nil,{kind="press",id="DTset",index=1})
+assert(values.DTset and save_count == 1)
+handler(nil,{kind="press",id="MeleeSet",index=1})
+assert(values.MeleeSet == "Hybrid" and save_count == 2)
+handler(nil,{kind="press",id="AutoNIN",index=1})
+assert(not values.AutoNIN and save_count == 2)
+local stale=handler
+menu.close()
+assert(not visible)
+stale(nil,{kind="press",id="DTset",index=1})
+assert(values.DTset and save_count == 2)
+ui=old_ui
