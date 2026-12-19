@@ -1,5 +1,6 @@
 name = "Gearshift"
-version = "0.2.20"
+id = "gearshift"
+version = "0.2.21"
 description = "Swaps gear around your actions from GearSwap job files and LuAshitacast and Ashitacast XML profiles, unchanged (the gear-swap add-ons), or builds every set of your job from the gear you hold (//gearshift)."
 permissions = ["packets.read", "packets.write", "automation"]
 
@@ -35,6 +36,9 @@ args = "<command>"
 [commands.lac]
 help = "LuAshitacast's commands, for the loaded profile."
 args = "<command>"
+forms = [
+  { args = "modes", help = "Opens the imported profile equipment modes window." },
+]
 
 [commands.ac]
 help = "Ashitacast's commands, for the loaded profile."

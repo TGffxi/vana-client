@@ -193,3 +193,8 @@ The recognisable GCInclude initialization block (three delayed Initialize, SetVa
 ### Integration checks and release gating
 
 The test suite includes a synthetic legacy GCInclude/GCDisplay profile that exercises actual profile loading, synchronous initialization, job-specific override order, a manual equipment mode change, and repeated cleanup. The test data is fictitious; private player profiles are not committed. GCDisplay cleanup is idempotent. CI uses commit-specific concurrency so a subsequent development push does not cancel the previous candidate's tests. A successful test workflow does not itself constitute an Android release or live-game validation.
+
+
+### Android test candidate (0.2.21)
+
+The compatibility branch is based on the same 41 original Gearshift files as the Android branch inspected on 2026-12-19. Because the changes are contained in the Lua mod, a new APK is not necessary for the first compatibility test on an Android build exposing the same native mod API. After the Gearshift tests and command-manifest check pass, CI packages the mod with the existing Gearshift ID, version 0.2.21, and a SHA-256 checksum. This is a test artifact, not a public release. Extract the inner gearshift-0.2.21.zip from the Actions artifact and select that inner archive in Vana's Mods window (Get mods / Install from file). Back up the current Gearshift mod and its separate profile data before installing. Do not delete the game data or profile data. Check the installed mod version, profile load, manual equipment modes, and actual in-game gear behavior. Revert to the original mod if needed. No private profile data is included in the archive.
