@@ -550,6 +550,9 @@ pub struct Config {
     /// The monitor full screen and borderless go on, by its name (empty = the first). Not retail: Wayland can't
     /// tell which monitor is the main one.
     pub monitor: String,
+    /// Whether the Android default frame limit migration has already been applied.
+    #[serde(default)]
+    pub android_fps_migrated: bool,
     /// The graphics adapter by name (empty = the high-performance one); read at start-up. Not retail.
     pub gpu: String,
     /// Set by builds that halved the background the first time a software adapter (WARP, llvmpipe) was seen; no
@@ -1044,7 +1047,7 @@ impl Default for Config {
             irc_port: 51240,
             client_version: "30261006_0".into(),
             audio_device: String::new(),
-            frame_limit: 300,
+            frame_limit: if cfg!(target_os = "android") { 60 } else { 300 },
             anisotropy: 16,
             antialias: 0,
             grading: 0,
@@ -1114,6 +1117,7 @@ impl Default for Config {
             tool: Default::default(),
             retail_aspect: false,
             monitor: String::new(),
+            android_fps_migrated: true,
             gpu: String::new(),
             software_gpu_seen: false,
             first_start: false,
@@ -1181,9 +1185,18 @@ impl Config {
             Self::migrate_android_paths(&mut c);
             let recovered = !c.modern_ui;
             c.modern_ui = true;
+            let migrate_fps = !c.android_fps_migrated;
+            if migrate_fps {
+                if c.frame_limit == 300 {
+                    c.frame_limit = 60;
+                }
+                c.android_fps_migrated = true;
+            }
             if _safe_to_write && !is_copy() {
-                if recovered {
-                    log::info!("Android UI recovery: restored Modern interface");
+                if recovered || migrate_fps {
+                    if recovered {
+                        log::info!("Android UI recovery: restored Modern interface");
+                    }
                     if let Err(e) = c.save() {
                         log::warn!("Android UI recovery: {e:#}");
                     }

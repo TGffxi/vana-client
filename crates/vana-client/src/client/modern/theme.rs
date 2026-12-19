@@ -193,8 +193,8 @@ pub const SIZES: [(&str, f32, f32, f32); 6] = [
     ("title", 18.0, 6.0, 64.0),
     ("small", 14.5, 6.0, 64.0),
     ("pad", 1.0, 0.0, 3.0),
-    ("rows", 1.0, 0.6, 2.0),
-    ("target", 0.0, 0.0, 64.0),
+    ("rows", if cfg!(target_os = "android") { 1.2 } else { 1.0 }, 0.6, 2.0),
+    ("target", if cfg!(target_os = "android") { 40.0 } else { 0.0 }, 0.0, 64.0),
 ];
 
 /// The standard room between a window's frame and its contents, and a window's with a grip under them.
@@ -397,8 +397,8 @@ impl Theme {
             title: size("title", 18.0),
             small: size("small", 14.5),
             pad: size("pad", 1.0),
-            rows: size("rows", 1.0),
-            target: size("target", 0.0),
+            rows: size("rows", SIZES[4].1),
+            target: size("target", SIZES[5].1),
             finger: Default::default(),
             own: SIZES.map(|(k, d, ..)| size(k, d)),
             metrics: HashMap::new(),
