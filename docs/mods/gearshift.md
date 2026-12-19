@@ -141,3 +141,8 @@ If an imported profile does not supply its own `event`, `buffChange`, `jobChange
 ### Remembered equipment modes (compatibility branch)
 
 Imported GCDisplay profiles with the standard toggle/cycle API remember equipment modes per character, main job and profile path under `profile-settings/` in Gearshift's own files folder. The original profile's OnLoad establishes defaults first; saved modes are then restored. Manual `/lac fwd` commands save changed selections only. Stored data is JSON, not executable Lua. Automatic action switches such as AutoNIN are not persisted by this adapter and retain the profile's startup defaults. The original Ashita settings.lua is not overwritten or assumed to have this JSON format.
+
+
+### Native J-Haste estimate (compatibility branch)
+
+If no original J-Haste.lua resolves, `gFunc.LoadFile("common/J-Haste.lua")` and `require("common/J-Haste")` return the same profile-scoped native adapter. This is a limited, NIN-oriented equipment calculation, not full J-Haste emulation. It reads current buff counts and assumes high-level job traits and capped gear haste (configurable via `gearHaste`). Haste I is the default assumption for status 33; Haste II can be explicitly selected through `hasteTier = 2`. March/Geo potency is estimated from `brdBonus` and `geoBonus`. Exact action-derived potency, Samba, level-sync traits and martial arts remain unsupported. `estimated` is true. The selector chooses the best total at or below the requested DW budget without counting a slot twice. Existing original modules take precedence; keep backups outside the search path when trying the native replacement.

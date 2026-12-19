@@ -10,7 +10,7 @@ local LAC = names.LAC
 
 local M = {}
 
-local env, profile, display, source_path, native_state, saved_modes
+local env, profile, display, source_path, native_state, saved_modes, native_haste
 M.file = nil
 local buffer, interim = {}, {}
 local current = "N/A"
@@ -453,9 +453,23 @@ local function execute_file(path)
   return ok, value
 end
 
+local function haste_fallback(path)
+  local key = path:gsub("\\", "/"):lower():gsub("%.lua$", "")
+  if key ~= "common/j-haste" and key ~= "j-haste" then return nil end
+  if not native_haste then
+    native_haste = require("src.haste_estimate").new(env.gData)
+    say("Using native J-Haste estimate; exact buff potency is not available.")
+  end
+  return native_haste
+end
+
 function M.load_file(path)
   local f = resolve_file(path)
-  if not f then say("file not found: " .. path) return nil end
+  if not f then
+    local fallback = haste_fallback(path)
+    if fallback then return fallback end
+    say("file not found: " .. path) return nil
+  end
   local ok, v = execute_file(f)
   if not ok then say(f .. ": " .. tostring(v)) return nil end
   return v
@@ -487,6 +501,8 @@ local function make_env()
     if key == "fonts" then return display.fonts end
     local f = resolve_file(key)
     if not f then
+      local haste = haste_fallback(key)
+      if haste then return haste end
       -- Optional native equivalents for the original packet-dependent state libraries.
       local kind = key:lower():match("^common/([^/]+)$") or key:lower():match("^([^/]+)$")
       if kind == "buffchange" or kind == "jobchange" or kind == "zonechange" or kind == "event" then
@@ -513,7 +529,7 @@ end
 function M.unload()
   if profile then call("OnUnload") end
   if display then display.clear() end
-  display, source_path, native_state, saved_modes = nil, nil, nil, nil
+  display, source_path, native_state, saved_modes, native_haste = nil, nil, nil, nil, nil
   env, profile, M.file, action, buffer, interim, lock, delayed = nil, nil, nil, nil, {}, {}, nil, nil
 end
 

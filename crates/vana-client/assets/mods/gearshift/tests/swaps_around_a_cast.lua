@@ -369,3 +369,36 @@ assert(other_job.restore() and not d3.GetToggle("DTset"))
 assert(settings_b.path ~= other_job.path)
 local other_char = modes.open(storage, json, { id = 101, main_job = 13 }, "ashitacast/Tester/NIN.lua", d3, error)
 assert(other_char.path ~= settings_b.path)
+
+
+-- J-Haste-compatible native estimate: duplicate slot candidates cannot count twice.
+local haste = require("src.haste_estimate")
+local pool = {{1, "Ear1", "A", 5}, {2, "Ear1", "B", 6}, {3, "Ear2", "C", 4}, {4, "Back", {Name="Cape"}, 10}}
+local chosen, dw = haste.choose(pool, 11)
+assert(dw == 10 and chosen.Ear1 == "B" and chosen.Ear2 == "C" or dw == 10 and chosen.Back.Name == "Cape")
+local duplicate, total = haste.choose({{1,"Ear1","A",5},{2,"ear1","B",6}}, 11)
+assert(total == 6 and duplicate.ear1 == "B")
+local zero, sum = haste.choose(pool, 0)
+assert(next(zero) == nil and sum == 0)
+local active = {}
+local est = haste.new({GetPlayer=function() return {MainJob="NIN",SubJob="WAR"} end,
+  GetBuffCount=function(id) return active[id] or 0 end})
+assert(est.estimated and est.totalHaste == 256 and est.dwNeeded == 39)
+active[33] = 1
+assert(est.magicHaste == 150 and est.dwNeeded < 39)
+est.hasteTier = 2
+assert(est.magicHaste == 307)
+active[214] = 3
+assert(est.magicHaste == 448 and est.dwNeeded == 1)
+est.hasteTier = 3
+assert(est.hasteTier == 2)
+-- Original files still take priority. Missing J-Haste has one shared instance.
+FILES["ashitacast/Tester_100/common/J-Haste.lua"] = nil
+FILES["ashitacast/Tester_100/Estimate.lua"] = [[
+  local a = gFunc.LoadFile("common/J-Haste.lua")
+  assert(a and a.estimated and a == require("common/J-Haste"))
+  assert(a == gFunc.LoadFile("common/J-Haste.lua"))
+  return {}
+]]
+assert(lac.load("ashitacast/Tester_100/Estimate.lua"))
+lac.unload()
