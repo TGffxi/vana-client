@@ -656,6 +656,140 @@ impl Default for ModernModes {
     }
 }
 
+/// A portable UI-only snapshot, never the full config (which contains login and trust data).
+#[cfg(any(target_os = "android", test))]
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UiBackup {
+    version: u32,
+    modern_scale: u32,
+    modern_opacity: f32,
+    modern_theme: String,
+    modern_places: std::collections::BTreeMap<String, ModernLayout>,
+    modern_chat_font: f32,
+    modern_folded: std::collections::BTreeMap<String, bool>,
+    modern_chat_hidden: Vec<String>,
+    modern_modes: ModernModes,
+    window_opacity: std::collections::BTreeMap<String, f32>,
+    modern_fav_strip: bool,
+}
+
+#[cfg(any(target_os = "android", test))]
+impl UiBackup {
+    fn capture(c: &Config) -> Self {
+        Self {
+            version: 1,
+            modern_scale: c.modern_scale,
+            modern_opacity: c.modern_opacity,
+            modern_theme: c.modern_theme.clone(),
+            modern_places: c.modern_places.clone(),
+            modern_chat_font: c.modern_chat_font,
+            modern_folded: c.modern_folded.clone(),
+            modern_chat_hidden: c.modern_chat_hidden.clone(),
+            modern_modes: c.modern_modes.clone(),
+            window_opacity: c.window_opacity.clone(),
+            modern_fav_strip: c.modern_fav_strip,
+        }
+    }
+
+    fn restore(self, c: &mut Config) -> Result<()> {
+        anyhow::ensure!(self.version == 1, "unsupported UI backup version");
+        anyhow::ensure!((MODERN_SCALE.0..=MODERN_SCALE.1).contains(&self.modern_scale), "invalid interface size");
+        anyhow::ensure!((0.1..=1.0).contains(&self.modern_opacity), "invalid interface opacity");
+        anyhow::ensure!((8.0..=48.0).contains(&self.modern_chat_font), "invalid chat font size");
+        c.modern_scale = self.modern_scale;
+        c.modern_opacity = self.modern_opacity;
+        c.modern_theme = self.modern_theme;
+        c.modern_places = self.modern_places;
+        c.modern_chat_font = self.modern_chat_font;
+        c.modern_folded = self.modern_folded;
+        c.modern_chat_hidden = self.modern_chat_hidden;
+        c.modern_modes = self.modern_modes;
+        c.window_opacity = self.window_opacity;
+        c.modern_fav_strip = self.modern_fav_strip;
+        c.modern_ui = true;
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "android")]
+impl Config {
+    /// Explicit recovery requests from shared storage, read before any game window is created.
+    fn android_ui_action(&mut self) -> Result<()> {
+        let Some(dir) = downloads_dir() else { return Ok(()) };
+        let request = dir.join("vana-ui-action.txt");
+        let action = match std::fs::read_to_string(&request) {
+            Ok(s) => s,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(e.into()),
+        };
+        let backup = dir.join("vana-ui-backup.json");
+        match action.trim() {
+            "reset" => {
+                let mut candidate = self.clone();
+                UiBackup::capture(&Self::default()).restore(&mut candidate)?;
+                candidate.save()?;
+                *self = candidate;
+            }
+            "export" => {
+                let tmp = backup.with_extension("json.tmp");
+                std::fs::write(&tmp, serde_json::to_vec_pretty(&UiBackup::capture(self))?)?;
+                std::fs::rename(tmp, &backup)?;
+            }
+            "restore" => {
+                anyhow::ensure!(std::fs::metadata(&backup)?.len() <= 2 * 1024 * 1024, "UI backup too large");
+                let snapshot: UiBackup = serde_json::from_slice(&std::fs::read(&backup)?)?;
+                let mut candidate = self.clone();
+                snapshot.restore(&mut candidate)?;
+                candidate.save()?;
+                *self = candidate;
+            }
+            _ => anyhow::bail!("unknown UI action: use reset, export or restore"),
+        }
+        std::fs::remove_file(request)?;
+        log::info!("Android UI recovery: {} completed", action.trim());
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod android_ui_recovery_tests {
+    use super::*;
+
+    #[test]
+    fn recovery_preserves_account_and_game_data() {
+        let mut c = Config::default();
+        c.modern_ui = false;
+        c.modern_scale = 100;
+        c.username = "test-user".into();
+        c.saved_password = "test-secret".into();
+        c.trust_token = "test-token".into();
+        c.game_dir = PathBuf::from("/test/game");
+        let before = serde_json::to_string(&UiBackup::capture(&c)).unwrap();
+        assert!(!before.contains("test-secret"));
+        assert!(!before.contains("test-user"));
+        assert!(!before.contains("test-token"));
+        UiBackup::capture(&Config::default()).restore(&mut c).unwrap();
+        assert!(c.modern_ui);
+        assert_eq!(c.modern_scale, Config::default().modern_scale);
+        assert_eq!(c.username, "test-user");
+        assert_eq!(c.saved_password, "test-secret");
+        assert_eq!(c.trust_token, "test-token");
+        assert_eq!(c.game_dir, PathBuf::from("/test/game"));
+        serde_json::from_str::<UiBackup>(&before).unwrap().restore(&mut c).unwrap();
+        assert_eq!(c.modern_scale, 100);
+    }
+
+    #[test]
+    fn invalid_ui_backup_does_not_change_config() {
+        let mut c = Config::default();
+        let mut backup = UiBackup::capture(&c);
+        backup.modern_scale = 0;
+        assert!(backup.restore(&mut c).is_err());
+        assert_eq!(c.modern_scale, Config::default().modern_scale);
+    }
+}
+
 /// A modern UI panel's place: its left and top (or, for the panels that grow upward, its bottom `b`) as fractions of the
 /// screen, so it keeps its place whatever the Interface Size or the resolution; for the chat window its room in points
 /// (0: the default); or held to another panel.
@@ -1013,8 +1147,12 @@ impl Config {
 
     pub fn load() -> Self {
         let path = config_path();
+        let mut _safe_to_write = false;
         let mut c: Self = match std::fs::read(&path) {
-            Ok(b) => serde_json::from_slice(&b).unwrap_or_else(|e| {
+            Ok(b) => serde_json::from_slice(&b).map(|c| {
+                _safe_to_write = true;
+                c
+            }).unwrap_or_else(|e| {
                 // Copied aside first, so the save that follows can't lose it.
                 let aside = path.with_extension("json.bad");
                 log::error!("{}: {e}; copied to {} and the defaults used", path.display(), aside.display());
@@ -1039,7 +1177,22 @@ impl Config {
             c.move_rate = crate::client::ground::MOVE_RATE_GAME;
         }
         #[cfg(target_os = "android")]
-        Self::migrate_android_paths(&mut c);
+        {
+            Self::migrate_android_paths(&mut c);
+            let recovered = !c.modern_ui;
+            c.modern_ui = true;
+            if _safe_to_write && !is_copy() {
+                if recovered {
+                    log::info!("Android UI recovery: restored Modern interface");
+                    if let Err(e) = c.save() {
+                        log::warn!("Android UI recovery: {e:#}");
+                    }
+                }
+                if let Err(e) = c.android_ui_action() {
+                    log::warn!("Android UI recovery: {e:#}");
+                }
+            }
+        }
         c
     }
 

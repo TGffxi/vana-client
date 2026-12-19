@@ -88,3 +88,17 @@ In the **Mods** window, switch to **Get mods**:
 
 - **Full screen**: `vana-client` runs in immersive mode (status and navigation bars hidden; swipe from the screen edge to peek).
 - **Clearing app data**: Android **Settings > Apps > vana-client > Storage > Clear data** removes `config.json`, saved logins, mods, and logs in app storage, but leaves your game files on shared storage untouched. On the next start, the client opens a recovery screen so you can verify or re-link the existing folder without re-downloading.
+
+## Android UI recovery (TGffxi fork)
+
+Modern is always enabled on Android. If an older configuration selected Classic, the fork repairs it on startup.
+The fork also supports explicit UI-only recovery requests independent of its menus. With all-files access enabled,
+close the app completely, create `Download/vana-ui-action.txt` with exactly one of these words, then start the app:
+
+- `reset`: reset the modern layout, scale, theme, chat layout and window opacity to defaults.
+- `export`: save those UI settings to `Download/vana-ui-backup.json`.
+- `restore`: read that backup and restore the UI settings.
+
+The request is removed only after success. An invalid backup is rejected. Login information, game paths, installed
+mods, mod-specific settings and game files are not included in the UI backup or reset. Layout keys may identify
+in-game characters. Restore after completing initial setup and granting shared-storage access.

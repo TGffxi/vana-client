@@ -137,7 +137,7 @@ impl Settings {
         c.retail_aspect = self.retail_aspect;
         c.cursor_size = self.cursor_size;
         c.keys_hide_cursor = self.keys_hide_cursor;
-        c.modern_ui = self.modern_ui;
+        c.modern_ui = cfg!(target_os = "android") || self.modern_ui;
         c.modern_scale = self.modern_scale;
         c.modern_opacity = self.modern_opacity as f32 / 100.0;
         c.modern_theme = self.modern_theme.clone();
@@ -719,11 +719,20 @@ fn rows(kind: Kind, tab: usize, in_game: bool, modern: bool) -> &'static [SRow] 
             NextZone,
         ),
         row("Party TP", "Shows each member's TP in the party window.", PartyTp, OFF_ON, Now),
+        #[cfg(not(target_os = "android"))]
         row(
             "Interface",
             "Classic uses the game's windows. Modern uses the new windows where there is one (not retail).",
             ModernUi,
             &[(0, "Classic"), (1, "Modern")],
+            Now,
+        ),
+        #[cfg(target_os = "android")]
+        row(
+            "Interface",
+            "Modern is required on Android until Classic is fully supported.",
+            ModernUi,
+            &[(1, "Modern")],
             Now,
         ),
         row("Interface Size", "How big the modern windows are (not retail).", ModernScale, MODERN_SCALES, Now),
@@ -1266,7 +1275,7 @@ impl SettingsUi {
             Val::SendRate => self.s.send_interval = x,
             Val::MoveRate => self.s.move_rate = x,
             Val::PartyTp => self.s.party_tp = x != 0,
-            Val::ModernUi => self.s.modern_ui = x != 0,
+            Val::ModernUi => self.s.modern_ui = cfg!(target_os = "android") || x != 0,
             Val::ModernScale => self.s.modern_scale = x,
             Val::ModernOpacity => self.s.modern_opacity = x,
             Val::ResetPlaces => self.s.reset_places = x != 0,
