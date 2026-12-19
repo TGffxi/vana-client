@@ -1,0 +1,27 @@
+name: Gearshift compatibility tests
+on:
+  push:
+    branches: [gearshift-compat]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: gearshift-compat-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  gearshift:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      VANA_MOD_TEST: gearshift
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpipewire-0.3-dev libclang-dev libasound2-dev libudev-dev pkg-config
+      - uses: Swatinem/rust-cache@v2
+      - name: Gearshift mod tests
+        run: cargo test -p vana-client --profile ci-test --locked mod_tests -- --nocapture
+      - name: Command manifest
+        run: cargo test -p vana-client --profile ci-test --locked repo_commands_declared -- --nocapture
