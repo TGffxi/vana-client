@@ -131,3 +131,70 @@ is under way) is sent again every 2 seconds, up to 4 times, unless something els
   packer commands; slots the server marks encumbered are not skipped; augments are compared loosely, as above.
 - Spellcast: quick aliases (`//cure3`), partial player names as targets, `exportgear`, the debug log file; the
   timers are Spellcast's (no fast cast, no early finish), as it had them.
+
+
+### Native state adapters for imported Ashita libraries (compatibility branch)
+
+If an imported profile does not supply its own `event`, `buffChange`, `jobChange` or `zoneChange` module, Gearshift can supply a state-only equivalent through `require` (including `common/...`). Existing user files take precedence. For J-Haste installations testing these adapters, keep the original files backed up outside the profile search folders and omit the four replaced libraries. The adapter initializes buff counts from the current client state and updates them on the existing Gearshift tick, including duplicate effects. It reports job abbreviations and zone IDs; it does not fabricate Ashita packet data. Action-derived haste tiers, party effects, timers and other packet-dependent parts of J-Haste remain separate compatibility work.
+
+
+### Remembered equipment modes (compatibility branch)
+
+Imported GCDisplay profiles with the standard toggle/cycle API remember equipment modes per character, main job and profile path under `profile-settings/` in Gearshift's own files folder. The original profile's OnLoad establishes defaults first; saved modes are then restored. Manual `/lac fwd` commands save changed selections only. Stored data is JSON, not executable Lua. Automatic action switches such as AutoNIN are not persisted by this adapter and retain the profile's startup defaults. The original Ashita settings.lua is not overwritten or assumed to have this JSON format.
+
+
+### Native J-Haste estimate (compatibility branch)
+
+If no original J-Haste.lua resolves, `gFunc.LoadFile("common/J-Haste.lua")` and `require("common/J-Haste")` return the same profile-scoped native adapter. This is a limited, NIN-oriented equipment calculation, not full J-Haste emulation. It reads current buff counts and assumes high-level job traits and capped gear haste (configurable via `gearHaste`). Haste I is the default assumption for status 33; Haste II can be explicitly selected through `hasteTier = 2`. March/Geo potency is estimated from `brdBonus` and `geoBonus`. Exact action-derived potency, Samba, level-sync traits and martial arts remain unsupported. `estimated` is true. The selector chooses the best total at or below the requested DW budget without counting a slot twice. Existing original modules take precedence; keep backups outside the search path when trying the native replacement.
+
+
+### Original equipment shortcuts (LuAshitacast compatibility branch)
+
+Existing profile declarations such as `/alias /dt /lac fwd dt` and `/alias /mh /lac fwd mh` can register profile-local equipment shortcuts. For supported equipment modes, type the shortcut normally; Gearshift forwards it to the active profile in the mod phase. Quoted arguments are preserved. Aliases disappear when the profile unloads, and only matching, allowlisted equipment-mode aliases are accepted. Arbitrary command aliases and automatic action shortcuts are not part of this adapter. Use the existing `/lac fwd` interface for other profile commands.
+
+
+### LuAshitacast movement state
+
+`gData.GetPlayer().IsMoving` is sampled from horizontal position changes on the profile update (approximately every 0.4 seconds), with a small threshold against coordinate noise. Multiple calls in one update agree. A reload or zone change resets the baseline; standing still returns false. This lets imported profiles choose their normal movement and idle equipment. `AshitaCore:GetMemoryManager():GetParty():GetMemberName(slot)` resolves the local player or a party/alliance slot, returning an empty string for an unused slot.
+
+
+### LuAshitacast status data contract
+
+The native adapter now exposes the documented equipment-screen fields (attack, defense, all eight elemental resistances), distinct unsynced job levels from the character's job list and synced levels from the current player state, group target and action-target flags, and alliance membership even in small alliances. Missing entities return nil. Unknown equipment-screen values stay nil rather than looking like genuine zero stats. If the job list is not yet received, the displayed level is used as a fallback. Group counts follow the documented distinction between the local party and the entire alliance. Resource table parity, pet-action details, raw Ashita memory APIs and exact effect potency are not claimed to be complete.
+
+
+### Additional read-only Ashita data compatibility
+
+The resource manager supports item, spell and ability lookup by ID with mapped conventional fields such as `Name[1]`, `Id`, equipment flags/slots, spell MP and quarter-second cast/recast units, and ability recast timer IDs. Native resource keys are retained. The party manager exposes vitals, job levels, zone, server ID and active-slot checks. Player job points spent are read from the native job data. Unavailable numeric status values remain nil. This is a documented subset, not a byte-compatible Ashita memory or resource implementation.
+
+
+### Inventory and companion status
+
+Imported profiles can read bag capacities, occupied slot counts and items through the inventory manager. Slot numbers follow the game's native inventory numbering (1 through capacity; slot 0 is not an item). Empty or invalid slots return nil. Equipment items include available count, extdata and slot identity; missing details remain unknown. Pet status exposes available HP/MP percentages and TP and returns nil for a missing or defeated companion. These adapters do not use or move items and do not implement companion-action automation or full binary Ashita item structures.
+
+
+### Consistent resource data and unavailable methods
+
+Action resources use the same read-only compatibility view as explicit resource lookups, retaining native keys while providing conventional Ashita field names. Projected post-cast MP remains unknown if the MP or spell cost is unavailable. Unsupported methods on compatibility objects report an explicit error instead of returning a fabricated zero. This change can reveal previously hidden gaps in imported profiles; those gaps should be fixed against documented native state, not silent placeholders.
+
+
+### Read-only recast adapter
+
+The imported Ashita recast interface exposes spell timers and a virtual 32-slot ability timer view. Timer values are in 1/60-second units, rounded upward to avoid representing a positive remainder as zero. Slot zero is reserved for timer ID zero; other known recast IDs are sorted and limited to 31 slots. Native ordering is not available. GetAbilityByTimerId returns a resource only when the currently known abilities identify a unique match; shared recasts are ambiguous and return nil. No action scheduling or raw memory access is implemented here.
+
+
+### GCInclude and GCDisplay integration
+
+The recognisable GCInclude initialization block (three delayed Initialize, SetVariables and SetAlias calls) is adapted at load time to initialize synchronously, before job-specific settings are applied. Other delayed calls are not translated. Repeated GCDisplay initialization is idempotent for a profile. No original profile file is modified.
+
+`/lac modes` opens/closes a native equipment-mode window. It shows only the supported modes registered by the loaded GCDisplay (MeleeSet, MH, OH, Ammo, AutoDW, DTset, Kite, TH, Proc). A manual button press changes the corresponding mode and saves the supported settings. Profile unload closes the window and invalidates its callbacks. Other automated behavior toggles are not part of this menu. Actual Android touch layout needs device testing.
+
+
+### Integration checks and release gating
+
+The test suite includes a synthetic legacy GCInclude/GCDisplay profile that exercises actual profile loading, synchronous initialization, job-specific override order, a manual equipment mode change, and repeated cleanup. The test data is fictitious; private player profiles are not committed. GCDisplay cleanup is idempotent. CI uses commit-specific concurrency so a subsequent development push does not cancel the previous candidate's tests. A successful test workflow does not itself constitute an Android release or live-game validation.
+
+
+### Android test candidate (0.2.21)
+
+The compatibility branch is based on the same 41 original Gearshift files as the Android branch inspected on 2026-12-19. Because the changes are contained in the Lua mod, a new APK is not necessary for the first compatibility test on an Android build exposing the same native mod API. After the Gearshift tests and command-manifest check pass, CI packages the mod with the existing Gearshift ID, version 0.2.21, and a SHA-256 checksum. This is a test artifact, not a public release. Extract the inner gearshift-0.2.21.zip from the Actions artifact and select that inner archive in Vana's Mods window (Get mods / Install from file). Back up the current Gearshift mod and its separate profile data before installing. Do not delete the game data or profile data. Check the installed mod version, profile load, manual equipment modes, and actual in-game gear behavior. Revert to the original mod if needed. No private profile data is included in the archive.

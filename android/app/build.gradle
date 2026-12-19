@@ -12,6 +12,8 @@ def vanaKeystore = localProps.getProperty("vana.keystore") ?: System.getenv("VAN
 def vanaStorePassword = localProps.getProperty("vana.keystore.password") ?: System.getenv("VANA_ANDROID_KEYSTORE_PASSWORD")
 def vanaKeyAlias = localProps.getProperty("vana.key.alias") ?: System.getenv("VANA_ANDROID_KEY_ALIAS") ?: "vana-client"
 def vanaKeyPassword = localProps.getProperty("vana.key.password") ?: System.getenv("VANA_ANDROID_KEY_PASSWORD") ?: vanaStorePassword
+def vanaTestApp = System.getenv("VANA_ANDROID_TEST_APP") == "1"
+
 def vanaSigningReady = vanaKeystore != null && !vanaKeystore.isEmpty() && vanaStorePassword != null
 
 android {
@@ -19,7 +21,8 @@ android {
     compileSdk 35
 
     defaultConfig {
-        applicationId "org.vanaclient"
+        applicationId (vanaTestApp ? "org.vanaclient.dev" : "org.vanaclient")
+        manifestPlaceholders = [vanaAppLabel: vanaTestApp ? "Vana Client Android Test" : "vana-client"]
         minSdk 26
         targetSdk 35
         versionCode 2

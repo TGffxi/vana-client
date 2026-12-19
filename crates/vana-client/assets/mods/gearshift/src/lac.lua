@@ -4,17 +4,21 @@
 
 local core = require("src.core")
 local compat = require("src.compat")
+local augment_meta = require("src.augment_meta")
 local names = require("src.names")
 local LAC = names.LAC
 
 local M = {}
 
-local env, profile
+local env, profile, display, source_path, native_state, saved_modes, native_haste, common_includes
 M.file = nil
+local mode_panel
 local buffer, interim = {}, {}
 local current = "N/A"
 local action, pet_action = nil, nil
 local disabled = {}
+local last_position, moving = nil, false
+local profile_aliases, pending_mode_commands = {}, {}
 local lock = nil          -- {set, ends}
 local delayed = nil       -- {set, ends}
 local debug = false
@@ -47,7 +51,11 @@ local function call(name, ...)
   current = name
   if env.gSettings.SafeCall ~= false then
     local ok, err = pcall(f, ...)
-    if not ok then say(name .. ": " .. tostring(err)) end
+    if not ok then
+      say(name .. ": " .. tostring(err))
+      current = prev
+      return false
+    end
   else
     f(...)
   end
@@ -73,7 +81,8 @@ local function item_want(v)
     if type(augs) == "string" then augs = { augs } end
     local bag = v.Bag
     if type(bag) == "string" then bag = LAC.CONTAINERS[bag] end
-    return { name = v.Name, augments = augs, bag = bag, priority = tonumber(v.Priority) or 0 }
+    return { name = v.Name, augments = augs, bag = bag, priority = tonumber(v.Priority) or 0,
+      test = augment_meta.constraint(v.AugPath, v.AugRank, v.AugTrial) }
   end
 end
 
@@ -257,6 +266,41 @@ end
 
 -- ---- gData ----
 
+-- Present both native fields and the conventional Ashita resource names.
+-- Only map values whose meaning is documented; no fabricated resource fields.
+local function resource_view(r, kind, id)
+  if type(r) ~= "table" then return nil end
+  local out = {}
+  for k, v in pairs(r) do out[k] = v end
+  out.Id = r.id or id
+  if r.name then out.Name = { [1] = r.name } end
+  if r.description then out.Description = { [1] = r.description } end
+  out.Targets = r.targets
+  out.Skill = r.skill
+  if kind == "item" then
+    out.Flags, out.StackSize, out.Type = r.flags, r.stack, r.type
+    out.Level, out.Slots, out.Races, out.Jobs = r.level, r.slots, r.races, r.jobs
+    out.Damage, out.Delay = r.damage, r.delay
+  elseif kind == "spell" then
+    out.Index, out.Type, out.Element, out.ManaCost = r.id or id, r.kind, r.element, r.mp
+    out.CastTime = r.cast_time and r.cast_time * 4
+    out.RecastDelay = r.recast and r.recast * 4
+  elseif kind == "ability" then
+    out.Type, out.RecastTimerId = r.kind, r.recast_id
+  end
+  return out
+end
+
+-- Read a copy of the confirmed item, without exposing mutable native state.
+local function item_view(bag, slot, expected)
+  for _, it in ipairs(game.items(bag) or {}) do
+    if it.slot == slot and (expected == nil or it.id == expected) then
+      return { Id = it.id, Index = it.slot, Count = it.count, Flags = it.locked,
+        ExtData = it.extdata, Price = it.price }
+    end
+  end
+end
+
 local function entity_table(e)
   if not e then return nil end
   local t = "Unknown"
@@ -273,26 +317,43 @@ local function action_table()
     local id
     for _, x in ipairs(game.items(a.bag) or {}) do if x.slot == a.index then id = x.id break end end
     local r = id and core.record(id)
-    return { ActionType = "Item", Name = r and r.name, Id = id, Resource = r,
+    return { ActionType = "Item", Name = r and r.name, Id = id, Resource = resource_view(r, "item", id),
       CastTime = r and (r.cast_time or 0) * 1000, Recast = r and (r.reuse_delay or 0) * 1000, Resend = false }
   elseif a.category == 3 then
     local r = res.spell(a.param) or {}
-    local mp = r.mp or 0
-    return { ActionType = "Spell", Name = r.name, Id = a.param, Resource = r, Resend = false,
+    local mp = r.mp
+    local remaining = type(p.mp) == "number" and type(mp) == "number" and (p.mp - mp) or nil
+    return { ActionType = "Spell", Name = r.name, Id = a.param, Resource = resource_view(r, "spell", a.param), Resend = false,
       CastTime = (r.cast_time or 0) * 1000, Recast = (r.recast or 0) * 1000, MpCost = mp,
       Element = LAC.ELEMENTS[r.element or 15] or "Unknown", Skill = LAC.SKILLS[r.skill or 0] or "Unknown",
-      Type = LAC.SPELL_TYPES[r.kind or 0] or "Unknown", MpAftercast = (p.mp or 0) - mp,
-      MppAftercast = p.mp_max and p.mp_max > 0 and math.floor(((p.mp or 0) - mp) * 100 / p.mp_max) or p.mpp }
+      Type = LAC.SPELL_TYPES[r.kind or 0] or "Unknown", MpAftercast = remaining,
+      MppAftercast = remaining and p.mp_max and p.mp_max > 0 and (remaining * 100 / p.mp_max) or nil }
   elseif a.category == 16 then
     return { ActionType = "Ranged", Name = "Ranged", Id = 0, Resend = false }
   elseif a.category == 7 then
     local r = res.ability(a.param) or {}
-    return { ActionType = "Weaponskill", Name = r.name, Id = a.param, Resource = r, Resend = false }
+    return { ActionType = "Weaponskill", Name = r.name, Id = a.param, Resource = resource_view(r, "ability", a.param), Resend = false }
   else
     local r = res.ability(a.param + 0x200) or {}
-    return { ActionType = "Ability", Name = r.name, Id = a.param, Resource = r, Resend = false,
+    return { ActionType = "Ability", Name = r.name, Id = a.param, Resource = resource_view(r, "ability", a.param + 0x200), Resend = false,
       Type = LAC.ABILITY_TYPES[r.recast_id or -1] or "Unknown" }
   end
+end
+
+-- Sample once per profile update; a zone change resets the baseline.
+local function sample_movement(p)
+  local pos = p.pos
+  if type(pos) ~= "table" or type(pos.x) ~= "number" or type(pos.z) ~= "number" then
+    last_position, moving = nil, false
+    return
+  end
+  local previous = last_position
+  moving = false
+  if previous and previous.id == p.id and previous.zone == p.zone then
+    local dx, dz = pos.x - previous.x, pos.z - previous.z
+    moving = dx * dx + dz * dz >= 0.0001
+  end
+  last_position = { id = p.id, zone = p.zone, x = pos.x, z = pos.z }
 end
 
 local function make_gdata()
@@ -307,7 +368,7 @@ local function make_gdata()
     for _, e in ipairs(game.entities() or {}) do if e.index == index then return entity_table(e) end end
     local me = game.player()
     if me.index == index then return entity_table(game.entity(me.id)) end
-    return {}
+    return nil
   end
   d.GetTarget = function() return entity_table(game.target()) end
   d.GetBuffCount = function(b)
@@ -333,34 +394,63 @@ local function make_gdata()
     local out = {}
     for s, w in pairs(core.worn()) do
       local r = core.record(w.id)
-      out[LAC.SLOTS[s + 1]] = { Container = w.bag, Item = { Id = w.id, Index = w.index }, Name = r and r.name, Resource = r }
+      local item = item_view(w.bag, w.index, w.id) or { Id = w.id, Index = w.index }
+      out[LAC.SLOTS[s + 1]] = { Container = w.bag, Item = item, Name = r and r.name, Resource = resource_view(r, "item", w.id) }
     end
     return out
   end
+  d.GetEquipScreen = function()
+    local stats = game.stats() or {}
+    local r = stats.resist or {}
+    return { Attack = stats.attack, Defense = stats.defense,
+      FireResistance = r[1], IceResistance = r[2], WindResistance = r[3],
+      EarthResistance = r[4], LightningResistance = r[5], WaterResistance = r[6],
+      LightResistance = r[7], DarkResistance = r[8] }
+  end
   d.GetPet = function()
     local e = game.entity_by_tag("pet")
-    if not e or (e.hpp or 0) == 0 then return nil end
+    if not e or e.hpp == 0 or e.status == 2 or e.status == 3 then return nil end
     local t = entity_table(e)
-    t.TP = e.tp
+    t.TP, t.MPP = e.tp, e.mpp
     return t
   end
   d.GetPetAction = function() return pet_action end
   d.GetPlayer = function()
     local p = game.player()
+    local jobs = type(game.jobs) == "function" and game.jobs() or {}
+    local levels = jobs.levels or {}
     return { HP = p.hp, MaxHP = p.hp_max, HPP = p.hpp, MP = p.mp, MaxMP = p.mp_max, MPP = p.mpp, TP = p.tp,
       Name = p.name, Status = LAC.STATUS[p.status] or "Unknown", MainJob = res.job(p.main_job or 0),
-      SubJob = res.job(p.sub_job or 0), MainJobLevel = p.main_level, SubJobLevel = p.sub_level,
-      MainJobSync = p.main_level, SubJobSync = p.sub_level, IsMoving = false }
+      SubJob = res.job(p.sub_job or 0), MainJobLevel = levels[p.main_job] or p.main_level,
+      SubJobLevel = levels[p.sub_job] or p.sub_level,
+      MainJobSync = p.main_level, SubJobSync = p.sub_level, IsMoving = moving }
   end
-  d.GetParty = function()
-    local n = 0
-    for _, m in ipairs(game.party() or {}) do if m.party == 0 then n = n + 1 end end
-    return { Count = n, InParty = n > 1 }
+  local function group_state(alliance)
+    local p = game.player()
+    local target = game.target()
+    local action_id = action and action.act.target
+    local out = { Count = 0, Target = false, ActionTarget = false }
+    local other_party = false
+    for _, member in ipairs(game.party() or {}) do
+      local own_party = member.party == 0 or (member.party == nil and member.slot and member.slot < 6)
+      if not own_party then other_party = true end
+      if alliance or own_party then
+        out.Count = out.Count + 1
+        if target and target.id == member.id then out.Target = true end
+        if action_id and action_id == member.id then out.ActionTarget = true end
+      end
+    end
+    -- The documented native party list normally includes the local player.
+    if out.Count == 0 and p.id then
+      out.Count = 1
+      out.Target = target ~= nil and target.id == p.id
+      out.ActionTarget = action_id ~= nil and action_id == p.id
+    end
+    if alliance then out.InAlly = other_party else out.InParty = out.Count > 1 end
+    return out
   end
-  d.GetAlliance = function()
-    local n = #(game.party() or {})
-    return { Count = n, InAlly = n > 6 }
-  end
+  d.GetParty = function() return group_state(false) end
+  d.GetAlliance = function() return group_state(true) end
   d.GetEquipSlot = function(s) local id = slot_of(s) return id and id + 1 or 0 end
   return d
 end
@@ -374,11 +464,80 @@ local function make_ashitacore(run_command)
     GetSubJobLevel = function() return game.player().sub_level end,
     GetHPPercent = function() return game.player().hpp end,
     GetMPPercent = function() return game.player().mpp end,
+    GetHPMax = function() return game.player().hp_max end,
+    GetMPMax = function() return game.player().mp_max end,
+    GetJobLevel = function(_, id)
+      local j = type(game.jobs) == "function" and game.jobs() or {}
+      return (j.levels or {})[id]
+    end,
+    GetAttack = function() local s = game.stats() return s and s.attack end,
+    GetDefense = function() local s = game.stats() return s and s.defense end,
+    GetJobPointsSpent = function(_, id)
+      local all = type(game.job_points) == "function" and game.job_points() or {}
+      return all[id] and all[id].spent
+    end,
   }
-  local function obj(t) return setmetatable(t, { __index = function() return function() return 0 end end }) end
+  -- Unsupported methods must not masquerade as real zero-valued status.
+  local function obj(t)
+    return setmetatable(t, { __index = function(_, name)
+      return function() error("Unsupported Ashita method: " .. tostring(name), 2) end
+    end })
+  end
   local chatm = obj({ QueueCommand = function(_, _, cmd) run_command(cmd) end })
-  local memory = obj({ GetPlayer = function() return obj(player) end })
-  return obj({ GetChatManager = function() return chatm end, GetMemoryManager = function() return memory end })
+  local function member(slot)
+    if slot == 0 then return game.player() end
+    for _, m in ipairs(game.party() or {}) do
+      if m.slot == slot then return m end
+    end
+  end
+  local party = {
+    GetMemberName = function(_, slot) local m = member(slot) return m and m.name or "" end,
+    GetMemberIsActive = function(_, slot) return member(slot) and 1 or 0 end,
+  }
+  local fields = {
+    GetMemberHP = "hp", GetMemberMP = "mp", GetMemberTP = "tp",
+    GetMemberHPPercent = "hpp", GetMemberMPPercent = "mpp",
+    GetMemberMainJob = "main_job", GetMemberSubJob = "sub_job",
+    GetMemberMainJobLevel = "main_level", GetMemberSubJobLevel = "sub_level",
+    GetMemberZone = "zone", GetMemberServerId = "id",
+  }
+  for method, field in pairs(fields) do
+    party[method] = function(_, slot) local m = member(slot) return m and m[field] end
+  end
+  local inventory = {
+    GetContainerCountMax = function(_, bag)
+      if type(bag) ~= "number" or bag < 0 or bag > 17 or bag % 1 ~= 0 then return nil end
+      if type(game.bag_size) ~= "function" then return nil end
+      return game.bag_size(bag)
+    end,
+    GetContainerCount = function(_, bag)
+      if type(bag) ~= "number" or bag < 0 or bag > 17 or bag % 1 ~= 0 then return nil end
+      return #(game.items(bag) or {})
+    end,
+    GetContainerItem = function(_, bag, slot)
+      if type(bag) ~= "number" or bag < 0 or bag > 17 or bag % 1 ~= 0
+        or type(slot) ~= "number" or slot < 1 or slot % 1 ~= 0 then return nil end
+      return item_view(bag, slot)
+    end,
+  }
+  local recast = require("src.ashita_recast").new(game, res)
+  local memory = obj({ GetPlayer = function() return obj(player) end, GetParty = function() return party end,
+    GetInventory = function() return inventory end, GetRecast = function() return recast end })
+  local resources = {
+    GetItemById = function(_, id) return resource_view(res.item(id), "item", id) end,
+    GetSpellById = function(_, id) return resource_view(res.spell(id), "spell", id) end,
+    GetAbilityById = function(_, id) return resource_view(res.ability(id), "ability", id) end,
+    GetAbilityByTimerId = function(_, id)
+      local ability = recast.ability_by_timer(id)
+      return ability and resource_view(ability, "ability", ability.id)
+    end,
+    GetString = function(_, category, id)
+      if category == "jobs.names_abbr" then return res.job(id) or "?" end
+      error("Unsupported resource string category: " .. tostring(category), 2)
+    end,
+  }
+  return obj({ GetChatManager = function() return chatm end, GetMemoryManager = function() return memory end,
+    GetResourceManager = function() return resources end })
 end
 
 -- ---- Loading ----
@@ -404,28 +563,80 @@ end
 
 local run_command
 
-function M.load_file(path)
-  local candidates = { path, path .. ".lua" }
-  for _, dir in ipairs(M.dirs()) do
-    candidates[#candidates + 1] = dir .. path
-    candidates[#candidates + 1] = dir .. path .. ".lua"
-  end
-  for _, c in ipairs(candidates) do
-    local dir, base = c:match("^(.-)([^/]+)$")
-    local f = find_file(dir, base)
-    if f then
-      local chunk, err = load(fs.read(f), "@" .. f, "t", env)
-      if not chunk then say(err) return nil end
-      local ok, v = pcall(chunk)
-      if not ok then say(tostring(v)) return nil end
-      return v
+local function resolve_file(path)
+  if type(path) ~= "string" then error("LoadFile expects a path", 2) end
+  path = path:gsub("\\", "/")
+  local candidates, seen = {}, {}
+  local function add(p)
+    for _, c in ipairs({ p, p .. ".lua" }) do
+      if not seen[c] then candidates[#candidates + 1], seen[c] = c, true end
     end
   end
-  say("file not found: " .. path)
+  -- Modules beside the caller (e.g. common/jobChange.lua requires "event").
+  local dir = source_path and source_path:match("^(.*[/])")
+  if dir then add(dir .. path) end
+  for _, root in ipairs(M.dirs()) do
+    add(root .. path)
+    if not path:find("/", 1, true) then add(root .. "common/" .. path) end
+  end
+  add(path)
+  for _, c in ipairs(candidates) do
+    local folder, name = c:match("^(.-)([^/]+)$")
+    if folder then
+      local f = find_file(folder, name)
+      if f then return f end
+    end
+  end
+end
+
+local function execute_file(path)
+  local source = fs.read(path)
+  if type(source) ~= "string" then return false, "file not found: " .. path end
+  local helpers = require("src.gc_compat")
+  source = helpers.prepare(path, source)
+  local chunk, err = load(source, "@" .. path, "t", env)
+  if not chunk then return false, err end
+  local previous = source_path
+  source_path = path
+  local ok, value = pcall(chunk)
+  source_path = previous
+  if ok and type(value) == "table" and path:lower():match("/gcdisplay%.lua$") then
+    mode_panel = helpers.attach(value, say)
+  end
+  return ok, value
+end
+
+local function haste_fallback(path)
+  local key = path:gsub("\\", "/"):lower():gsub("%.lua$", "")
+  if key ~= "common/j-haste" and key ~= "j-haste" then return nil end
+  if not native_haste then
+    native_haste = require("src.haste_estimate").new(env.gData)
+    say("Using native J-Haste estimate; exact buff potency is not available.")
+  end
+  return native_haste
+end
+
+function M.load_file(path)
+  local f = resolve_file(path)
+  if not f then
+    local fallback = haste_fallback(path)
+    if fallback then return fallback end
+    say("file not found: " .. path) return nil
+  end
+  -- These shared state libraries are imported by both the job file and
+  -- its includes. Reinitializing them splits toggle state and leaks HUDs.
+  local name = f:lower():match("/common/([^/]+)$")
+  local shared = name == "gcdisplay.lua" or name == "gcinclude.lua" or name == "j-haste.lua"
+  if shared and common_includes[f] ~= nil then return common_includes[f] end
+  local ok, v = execute_file(f)
+  if not ok then say(f .. ": " .. tostring(v)) return nil end
+  if shared and type(v) == "table" then common_includes[f] = v end
+  return v
 end
 
 local function make_env()
   local e = {}
+  common_includes = {}
   for _, k in ipairs({ "type", "tonumber", "pairs", "ipairs", "next", "select", "assert", "error", "pcall", "xpcall",
     "setmetatable", "getmetatable", "rawset", "rawget", "rawequal", "rawlen", "os", "coroutine", "utf8" }) do
     e[k] = _G[k]
@@ -433,43 +644,109 @@ local function make_env()
   compat.install(e)
   e.print = function(...) local t = {} for i = 1, select("#", ...) do t[#t + 1] = tostring(select(i, ...)) end say(table.concat(t, " ")) end
   e._G = e
+  e.chat = compat.ashita_chat()
   e.gFunc, e.gData = make_gfunc(), make_gdata()
   e.gSettings = defaults()
   e.gState = {}
   e.AshitaCore = make_ashitacore(function(cmd) run_command(cmd) end)
-  e.ashita = { events = { register = function() end, unregister = function() end },
+  display = require("src.ashita_display").new(say)
+  e.ashita = { events = display.events,
     tasks = { once = function(delay, f) timer.after(delay or 0, f) end } }
   e.coroutine = setmetatable({ sleep = function(s) sleep(s) end }, { __index = coroutine })
+  local modules, loading = {}, {}
   e.require = function(name)
-    local v = M.load_file(tostring(name):gsub("%.", "/"))
-    return v
+    assert(type(name) == "string", "module name must be a string")
+    local key = name:gsub("\\", "/"):gsub("%.lua$", "")
+    key = key:gsub("%.", "/")
+    if key == "fonts" then return display.fonts end
+    local f = resolve_file(key)
+    if not f then
+      local haste = haste_fallback(key)
+      if haste then return haste end
+      -- Optional native equivalents for the original packet-dependent state libraries.
+      local kind = key:lower():match("^common/([^/]+)$") or key:lower():match("^([^/]+)$")
+      if kind == "buffchange" or kind == "jobchange" or kind == "zonechange" or kind == "event" then
+        if not native_state then
+          native_state = require("src.ashita_state").new(game, res, say)
+        end
+        return native_state.modules[kind]
+      end
+      error("could not load module: " .. name, 2)
+    end
+    if common_includes[f] ~= nil then return common_includes[f] end
+    if modules[f] ~= nil then return modules[f] end
+    if loading[f] then error("circular module dependency: " .. name, 2) end
+    loading[f] = true
+    local ok, value = execute_file(f)
+    loading[f] = nil
+    if not ok then error(f .. ": " .. tostring(value), 2) end
+    if value == nil then value = true end
+    modules[f] = value
+    return value
   end
   return e
 end
 
 function M.unload()
+  if mode_panel then mode_panel.close() mode_panel = nil end
   if profile then call("OnUnload") end
+  if display then display.clear() end
+  display, source_path, native_state, saved_modes, native_haste, common_includes = nil, nil, nil, nil, nil, nil
+  disabled = {}
+  profile_aliases, pending_mode_commands = {}, {}
+  last_position, moving = nil, false
   env, profile, M.file, action, buffer, interim, lock, delayed = nil, nil, nil, nil, {}, {}, nil, nil
 end
 
 function M.load(path)
   M.unload()
   env = make_env()
-  local chunk, err = load(fs.read(path) or "", "@" .. path, "t", env)
-  if not chunk then say("could not load " .. path .. ": " .. tostring(err)) env = nil return false end
+  sample_movement(game.player())
+  local source = fs.read(path)
+  if type(source) ~= "string" then
+    say("could not load " .. path .. ": file not found")
+    M.unload()
+    return false
+  end
+  local chunk, err = load(source, "@" .. path, "t", env)
+  if not chunk then say("could not load " .. path .. ": " .. tostring(err)) M.unload() return false end
+  source_path = path
   local ok, p = pcall(chunk)
-  if not ok then say("could not load " .. path .. ": " .. tostring(p)) env = nil return false end
+  source_path = nil
+  if not ok then say("could not load " .. path .. ": " .. tostring(p)) M.unload() return false end
+  if type(p) ~= "table" then
+    say("could not load " .. path .. ": profile must return a table (got " .. type(p) .. ")")
+    M.unload()
+    return false
+  end
   profile, M.file = p, path
   env.gProfile = p
+  p.FilePath, p.FileName = path, path:match("[^/]+$")
+  if p.OnLoad ~= nil then
+    local ok, loaded = pcall(call, "OnLoad")
+    if not ok or not loaded then
+      say("profile initialization failed: " .. path .. (ok and "" or (": " .. tostring(loaded))))
+      M.unload()
+      return false
+    end
+  end
   say("loaded profile " .. path)
-  if type(p) == "table" then
-    p.FilePath, p.FileName = path, path:match("[^/]+$")
-    call("OnLoad")
+  if type(env.gcdisplay) == "table" then
+    saved_modes = require("src.profile_modes").open(fs, json, game.player(), path, env.gcdisplay, say)
+    if saved_modes then saved_modes.restore() end
   end
   return true
 end
 
 function M.loaded() return profile ~= nil end
+
+function M.frame()
+  if profile and display then display.frame() end
+end
+
+function M.display_command()
+  if profile and display then display.command("/gcdisplay") end
+end
 
 -- The item names the loaded profile's sets hold.
 function M.gear_names() return type(profile) == "table" and core.set_names(profile.Sets, slot_of) or {} end
@@ -534,6 +811,11 @@ end
 -- The send tick: actions past their estimate end, a delayed mid set goes, and HandleDefault runs while idle.
 function M.tick()
   if not profile then return end
+  sample_movement(game.player())
+  local queued = pending_mode_commands
+  pending_mode_commands = {}
+  for _, args in ipairs(queued) do M.command(args) end
+  if native_state then native_state.refresh() end
   local now = clock()
   if action and now > action.ends then action = nil end
   if action then
@@ -554,6 +836,11 @@ function M.command(args)
   local cmd = (args[1] or ""):lower()
   if cmd == "fwd" then
     call("HandleCommand", { table.unpack(args, 2) })
+    if saved_modes then saved_modes.save() end
+    if mode_panel then mode_panel.refresh() end
+  elseif cmd == "modes" then
+    if not mode_panel then say("No compatible GCDisplay modes loaded.") return end
+    mode_panel.toggle(function() if saved_modes then saved_modes.save() end end)
   elseif cmd == "load" then
     local f = args[2] and (find_file("ashitacast/", args[2]) or find_file("ashitacast/", args[2] .. ".lua")) or M.find()
     if f then M.load(f) else say("profile not found") end
@@ -592,6 +879,29 @@ function M.command(args)
   end
 end
 
+-- Only user-facing equipment/display modes are eligible for profile aliases.
+-- Arbitrary commands, native command replacement and alias chaining are excluded.
+local mode_aliases = {}
+for name in ("ammo autodw automa brdbonus bullet burst dt element fight fishset " ..
+  "geobonus hpset kite meleeset mh mwep nukeset oh phalanxset proc pupmode " ..
+  "rwep rrset shield sir sub tankset th ullr weapon weaponlock wsdistance"):gmatch("%S+") do
+  mode_aliases[name] = true
+end
+
+function M.typed(line)
+  if not profile then return end
+  local t = compat.tokens(line)
+  local word = (t[1] or ""):lower()
+  local alias = word:match("^/([%w_]+)$")
+  if not alias or not profile_aliases[alias] then return end
+  -- Defer profile handlers and storage writes to the mod phase.
+  if #pending_mode_commands >= 32 then return false end
+  local args = { "fwd", alias }
+  for i = 2, #t do args[#args + 1] = t[i] end
+  pending_mode_commands[#pending_mode_commands + 1] = args
+  return false
+end
+
 -- Ashita's chat commands from profiles: /lac, /bind, others to the game.
 run_command = function(cmd)
   local t = compat.tokens(tostring(cmd))
@@ -604,7 +914,15 @@ run_command = function(cmd)
   elseif w == "/unbind" and t[2] then
     pcall(binds.unset, t[2])
   elseif w == "/alias" then
-    log.debug("ashitacast: " .. cmd)
+    local name = (t[2] or ""):lower():match("^/([%w_]+)$")
+    if (t[2] or ""):lower() == "del" then
+      local old = (t[3] or ""):lower():match("^/([%w_]+)$")
+      if old then profile_aliases[old] = nil end
+    elseif name and mode_aliases[name] and #t == 5
+      and (t[3] or ""):lower() == "/lac" and (t[4] or ""):lower() == "fwd"
+      and (t[5] or ""):lower() == name then
+      profile_aliases[name] = true
+    end
   elseif w ~= "" then
     commands.run(cmd)
   end

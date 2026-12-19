@@ -1,0 +1,61 @@
+name: Gearshift compatibility tests
+on:
+  push:
+    branches: [gearshift-compat, android]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: gearshift-compat-${{ github.sha }}
+  cancel-in-progress: true
+jobs:
+  gearshift:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      VANA_MOD_TEST: gearshift
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpipewire-0.3-dev libclang-dev libasound2-dev libudev-dev pkg-config
+      - uses: Swatinem/rust-cache@v2
+      - name: Gearshift mod tests
+        run: cargo test -p vana-client --profile ci-test --locked mod_tests -- --nocapture
+      - name: Command manifest
+        run: cargo test -p vana-client --profile ci-test --locked repo_commands_declared -- --nocapture
+
+      - name: Package tested Gearshift candidate
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, zipfile, tomllib
+          root = Path("crates/vana-client/assets/mods/gearshift")
+          manifest = tomllib.loads((root / "mod.toml").read_text())
+          assert manifest["id"] == "gearshift"
+          assert manifest["version"] == "0.2.21"
+          assert (root / "init.lua").is_file()
+          out = Path("dist")
+          out.mkdir(exist_ok=True)
+          archive = out / "gearshift-0.2.21.zip"
+          with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as z:
+              for p in sorted(root.rglob("*")):
+                  if p.is_file():
+                      rel = p.relative_to(root)
+                      if any(part.startswith(".") for part in rel.parts) or rel.parts[0] == "tests":
+                          continue
+                      z.write(p, "gearshift/" + rel.as_posix())
+          with zipfile.ZipFile(archive) as z:
+              assert z.testzip() is None
+              assert "gearshift/mod.toml" in z.namelist()
+              assert "gearshift/src/gc_compat.lua" in z.namelist()
+              assert "gearshift/src/ashita_recast.lua" in z.namelist()
+          (out / "SHA256SUMS.txt").write_text(hashlib.sha256(archive.read_bytes()).hexdigest() + "  " + archive.name + "\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gearshift-0.2.21-android-test-candidate
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30

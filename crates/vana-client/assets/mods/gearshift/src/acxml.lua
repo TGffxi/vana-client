@@ -701,29 +701,7 @@ local function equip_node(ctx, n)
   end
 end
 
--- The bits of 24 bytes of extdata, least significant first.
-local function bits(ext, from, count)
-  local v = 0
-  for k = 0, count - 1 do
-    local n = from + k
-    local byte = ext:byte(n // 8 + 1) or 0
-    if byte & (1 << (n % 8)) ~= 0 then v = v | (1 << k) end
-  end
-  return v
-end
-
--- An item's augment path, rank and Magian trial, as Ashitacast reads them.
-local function aug_meta(ext)
-  if not ext or #ext < 12 then return 0, 0, 0 end
-  local kind, flags = ext:byte(1), ext:byte(2)
-  if kind ~= 2 and kind ~= 3 then return 0, 0, 0 end
-  if flags & 0x08 ~= 0 then return 0, 0, 0 end
-  if flags & 0x20 ~= 0 then return bits(ext, 16, 2) + 1, bits(ext, 18, 4), 0 end
-  if flags == 0x83 then return bits(ext, 32, 2) + 1, bits(ext, 50, 5), 0 end
-  if flags & 0x80 ~= 0 then return 0, 0, 0 end
-  if flags & 0x40 ~= 0 then return 0, 0, bits(ext, 80, 15) end
-  return 0, 0, 0
-end
+local aug_meta = require("src.augment_meta").decode
 
 local PATHS = { A = 1, B = 2, C = 3, D = 4 }
 

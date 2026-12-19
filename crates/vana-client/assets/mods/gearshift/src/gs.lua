@@ -337,7 +337,8 @@ local function run_file(path, into)
   local chunk, err = load(text, "@" .. path, "t", fenv)
   if not chunk then error(err, 3) end
   if into then
-    pcall(chunk)
+    -- Keep scoped includes consistent with ordinary includes: report initialization failures.
+    chunk()
     return into
   end
   return chunk()

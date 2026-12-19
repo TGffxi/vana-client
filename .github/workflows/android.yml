@@ -58,12 +58,17 @@ jobs:
       - name: Build the APK
         env:
           GRADLE: gradle
+          VANA_ANDROID_TEST_APP: ${{ (github.event_name != 'workflow_dispatch' || inputs.publish != true) && '1' || '0' }}
           RAW_RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || '' }}
           KEYSTORE_BASE64: ${{ secrets.VANA_ANDROID_KEYSTORE_BASE64 }}
           VANA_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.VANA_ANDROID_KEYSTORE_PASSWORD }}
           VANA_ANDROID_KEY_ALIAS: ${{ secrets.VANA_ANDROID_KEY_ALIAS }}
           VANA_ANDROID_KEY_PASSWORD: ${{ secrets.VANA_ANDROID_KEY_PASSWORD }}
         run: |
+          if [[ "$VANA_ANDROID_TEST_APP" == "0" && -z "${KEYSTORE_BASE64:-}" ]]; then
+            echo "Production release requires the original app signing key; use publish=false for a separate test APK."
+            exit 1
+          fi
           if [[ -n "${RAW_RELEASE_TAG:-}" ]]; then
             tag="${RAW_RELEASE_TAG#"${RAW_RELEASE_TAG%%[![:space:]]*}"}"
             tag="${tag%"${tag##*[![:space:]]}"}"
