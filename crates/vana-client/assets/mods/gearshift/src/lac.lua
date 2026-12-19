@@ -455,10 +455,21 @@ end
 function M.load(path)
   M.unload()
   env = make_env()
-  local chunk, err = load(fs.read(path) or "", "@" .. path, "t", env)
+  local source = fs.read(path)
+  if type(source) ~= "string" then
+    say("could not load " .. path .. ": file not found")
+    env = nil
+    return false
+  end
+  local chunk, err = load(source, "@" .. path, "t", env)
   if not chunk then say("could not load " .. path .. ": " .. tostring(err)) env = nil return false end
   local ok, p = pcall(chunk)
   if not ok then say("could not load " .. path .. ": " .. tostring(p)) env = nil return false end
+  if type(p) ~= "table" then
+    say("could not load " .. path .. ": profile must return a table (got " .. type(p) .. ")")
+    env = nil
+    return false
+  end
   profile, M.file = p, path
   env.gProfile = p
   say("loaded profile " .. path)

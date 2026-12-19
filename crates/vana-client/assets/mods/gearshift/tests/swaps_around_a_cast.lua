@@ -111,3 +111,30 @@ assert(lac_order == "051 01A 050", lac_order)
 -- Ashitacast XML: precast as single equips, the action, midcast as one equipset.
 local xml = ids()
 assert(xml == "050 050 01A 051", xml)
+
+
+-- Profile loading must report failures, not leave a partial profile active.
+ac.unload()
+FILES["gearswap/Scoped.lua"] = [[include("Broken.lua", {})]]
+FILES["gearswap/Broken.lua"] = [[error("scoped include failed")]]
+assert(not gs.load("gearswap/Scoped.lua"))
+assert(not gs.loaded() and gs.file == nil)
+assert(table.concat(said, " | "):find("scoped include failed", 1, true))
+FILES["gearswap/Scoped.lua"] = [[
+  local scope = include("Good.lua", {})
+  assert(scope.value == 42)
+]]
+FILES["gearswap/Good.lua"] = [[value = 42]]
+assert(gs.load("gearswap/Scoped.lua"))
+gs.unload()
+
+assert(not lac.load("ashitacast/Absent.lua"))
+assert(not lac.loaded() and lac.file == nil)
+for _, source in ipairs({ "", "return false", "return 42", "return 'invalid'" }) do
+  FILES["ashitacast/Invalid.lua"] = source
+  assert(not lac.load("ashitacast/Invalid.lua"))
+  assert(not lac.loaded() and lac.file == nil)
+end
+assert(table.concat(said, " | "):find("profile must return a table", 1, true))
+assert(lac.load("ashitacast/Tester_100/WHM.lua"))
+lac.unload()
