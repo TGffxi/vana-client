@@ -6,7 +6,7 @@ TGffxi UI and VanaGear base: 1940549faef29161e79871f57aacfff1787094e3
 
 The intended scope is the full Akreao development, including enhanced graphics, renderer and performance, native Lua APIs and UI, while keeping Android platform support, Gearshift compatibility and TGffxi signing/release identity.
 
-The full tree diff has 473 paths. 398 non-overlapping paths are staged, 8 more have been three-way merged, 2 already match, 62 need three-way reconciliation, and 3 upstream CI/release files are held for explicit review. No upstream GitHub Actions workflow is installed or executed by this import. This branch is intentionally NOT build-ready. In particular, changed renderer APIs may require their corresponding conflicted call sites.
+The full tree diff has 473 paths. 398 non-overlapping paths are staged, 13 more have been three-way merged, 2 already match, 57 need three-way reconciliation, and 3 upstream CI/release files are held for explicit review. No upstream GitHub Actions workflow is installed or executed by this import. This branch is intentionally NOT build-ready. In particular, changed renderer APIs may require their corresponding conflicted call sites.
 
 ## Conflicting paths (ours retained until resolved)
 - `Cargo.lock`
@@ -44,12 +44,10 @@ The full tree diff has 473 paths. 398 non-overlapping paths are staged, 8 more h
 - `crates/vana-client/src/client/modern/status.rs`
 - `crates/vana-client/src/client/net.rs`
 - `crates/vana-client/src/client/select.rs`
-- `crates/vana-client/src/client/settings.rs`
 - `crates/vana-client/src/client/swkbd.rs`
 - `crates/vana-client/src/client/synth.rs`
 - `crates/vana-client/src/client/textcmd.rs`
 - `crates/vana-client/src/client/twofa.rs`
-- `crates/vana-client/src/config.rs`
 - `crates/vana-client/src/dat/dialog.rs`
 - `crates/vana-client/src/dat/font.rs`
 - `crates/vana-client/src/dat/ui.rs`
@@ -59,11 +57,8 @@ The full tree diff has 473 paths. 398 non-overlapping paths are staged, 8 more h
 - `crates/vana-client/src/modpack.rs`
 - `crates/vana-client/src/net/pol/mod.rs`
 - `crates/vana-client/src/net/tls.rs`
-- `crates/vana-client/src/render/cull.rs`
 - `crates/vana-client/src/render/effects.rs`
 - `crates/vana-client/src/render/mod.rs`
-- `crates/vana-client/src/render/ui.rs`
-- `crates/vana-client/src/render/upload.rs`
 - `docs/lua-mods.md`
 - `docs/modding/reference/events.md`
 - `docs/modding/reference/game.md`
@@ -89,3 +84,5 @@ The full tree diff has 473 paths. 398 non-overlapping paths are staged, 8 more h
 Four overlapping Lua files (docs, input, runtime, vm) were three-way merged without overlapping line edits; compile and behavioral verification are pending.
 
 Lua runtime entry, bundled mod installer and vana.lua were merged. Chat height cap now uses touch chrome dimensions. Android APK download/install and TGffxi update repository retained while integrating upstream updater changes. All require compilation and device verification.
+
+Configuration and SettingsUi merged, retaining Android path/recovery/FPS and optional Enhanced Graphics filtering. Renderer culling, UI and upload merged. Remaining render/mod.rs and effects.rs need explicit reconciliation of asynchronous pipeline compilation, texture streaming and Akreao HDR/effect changes. Settings labels and migration behavior still need verification against the modern config pages.
