@@ -1001,21 +1001,19 @@ fn keep_trust_token(cfg: &mut Config, save: bool, server: &str, username: &str, 
 /// Fit the login form within the usable viewport. Prefer the area below the title logo, but
 /// never let the logo anchor or the monitor's DPI force the action buttons out of view.
 fn login_form_geometry(
-    sw: f32, sh: f32, base_w: f32, base_h: f32, preferred_scale: f32, bottom: f32,
+    sw: f32,
+    sh: f32,
+    base_w: f32,
+    base_h: f32,
+    preferred_scale: f32,
+    bottom: f32,
 ) -> (f32, [f32; 4]) {
     let margin = (sw.min(sh) * 0.025).min(16.0);
     let bottom = bottom.min(sh) - margin;
-    let f = preferred_scale
-        .min((sw - 2.0 * margin) / base_w)
-        .min((bottom - margin) / base_h)
-        .min(0.4 * sh / base_h);
+    let f = preferred_scale.min((sw - 2.0 * margin) / base_w).min((bottom - margin) / base_h).min(0.4 * sh / base_h);
     let (ww, wh) = (base_w * f, base_h * f);
     let wx = ((sw - ww) / 2.0).round();
-    let wy = (sh * 0.65 - wh / 2.0)
-        .max(sh * 0.52)
-        .min(bottom - wh)
-        .max(margin)
-        .floor();
+    let wy = (sh * 0.65 - wh / 2.0).max(sh * 0.52).min(bottom - wh).max(margin).floor();
     (f, [wx, wy, ww, wh])
 }
 
@@ -1025,8 +1023,9 @@ mod login_viewport_tests {
 
     #[test]
     fn login_form_fits_short_and_high_dpi_viewports() {
-        for (sw, sh) in [(640.0, 288.0), (854.0, 480.0), (1280.0, 720.0),
-                         (1536.0, 691.0), (1920.0, 1080.0), (480.0, 640.0)] {
+        for (sw, sh) in
+            [(640.0, 288.0), (854.0, 480.0), (1280.0, 720.0), (1536.0, 691.0), (1920.0, 1080.0), (480.0, 640.0)]
+        {
             for fields in [5, 6] {
                 for dpi in [1.0, 1.5, 2.0, 3.0] {
                     let bottom = sh * 0.85;
@@ -1112,8 +1111,7 @@ fn login_window(
     // Keep the entire form above the help strip and version text, even on a short, high-DPI viewport.
     // The same layout drives drawing and pointer hit testing in both UI modes.
     let bottom = lu.help_rects(sw, sh).map_or(sh * 0.88, |(strip, (_, version_y))| {
-        [strip[1], version_y].into_iter().filter(|&y| y > sh * 0.25 && y <= sh)
-            .fold(sh * 0.95, f32::min)
+        [strip[1], version_y].into_iter().filter(|&y| y > sh * 0.25 && y <= sh).fold(sh * 0.95, f32::min)
     });
     let preferred_scale = if modern.is_some() { 1.5 * monitor_scale } else { 1.0 };
     let (f, [wx, wy, ww, wh]) = login_form_geometry(sw, sh, base_w, base_h, preferred_scale, bottom);
