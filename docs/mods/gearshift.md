@@ -188,3 +188,8 @@ The imported Ashita recast interface exposes spell timers and a virtual 32-slot 
 The recognisable GCInclude initialization block (three delayed Initialize, SetVariables and SetAlias calls) is adapted at load time to initialize synchronously, before job-specific settings are applied. Other delayed calls are not translated. Repeated GCDisplay initialization is idempotent for a profile. No original profile file is modified.
 
 `/lac modes` opens/closes a native equipment-mode window. It shows only the supported modes registered by the loaded GCDisplay (MeleeSet, MH, OH, Ammo, AutoDW, DTset, Kite, TH, Proc). A manual button press changes the corresponding mode and saves the supported settings. Profile unload closes the window and invalidates its callbacks. Other automated behavior toggles are not part of this menu. Actual Android touch layout needs device testing.
+
+
+### Integration checks and release gating
+
+The test suite includes a synthetic legacy GCInclude/GCDisplay profile that exercises actual profile loading, synchronous initialization, job-specific override order, a manual equipment mode change, and repeated cleanup. The test data is fictitious; private player profiles are not committed. GCDisplay cleanup is idempotent. CI uses commit-specific concurrency so a subsequent development push does not cancel the previous candidate's tests. A successful test workflow does not itself constitute an Android release or live-game validation.

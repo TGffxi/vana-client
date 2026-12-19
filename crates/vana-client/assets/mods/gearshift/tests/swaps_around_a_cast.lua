@@ -730,3 +730,79 @@ assert(not visible)
 stale(nil,{kind="press",id="DTset",index=1})
 assert(values.DTset and save_count == 2)
 ui=old_ui
+
+
+-- Integrate the actual loader, a representative legacy include and a shared
+-- display. This fixture is synthetic; it contains no player's profile or gear.
+do
+  local original_ui = ui
+  local shown, spec, cb = false, nil, nil
+  ui = {
+    window = function(_, s) spec = s end,
+    open = function() shown = true end,
+    close = function() shown = false end,
+    is_open = function() return shown end,
+    on = function(_, f) cb = f end,
+  }
+  FILES["ashitacast/Tester_100/common/gcdisplay.lua"] = [[
+    local d, values, n = {}, {}, 0
+    function d.Initialize() n = n + 1; assert(n == 1, "duplicate initialization") end
+    function d.Unload() n = n - 1; assert(n == 0, "duplicate unload") end
+    function d.CreateToggle(name, value) values[name] = value end
+    function d.GetToggle(name) return values[name] end
+    function d.AdvanceToggle(name) values[name] = not values[name] end
+    function d.CreateCycle(name, choices) values[name] = choices[1] end
+    function d.GetCycle(name) return values[name] end
+    function d.AdvanceCycle(name) values[name] = "Hybrid" end
+    function d.SetCycle(name, value) values[name] = value end
+    return d
+  ]]
+  FILES["ashitacast/Tester_100/common/gcinclude.lua"] = [[
+    gcdisplay = gFunc.LoadFile("common/gcdisplay.lua")
+    gcdisplay.Initialize()
+    gcinclude = {}
+    function gcinclude.SetVariables() gcdisplay.CreateToggle("DTset", true) end
+    function gcinclude.SetAlias() end
+    function gcinclude.Initialize()
+      gcdisplay.Initialize:once(2);
+      gcinclude.SetVariables:once(2);
+      gcinclude.SetAlias:once(2);
+    end
+    function gcinclude.Unload() gcdisplay.Unload() end
+    return gcinclude
+  ]]
+  FILES["ashitacast/Tester_100/IntegratedModes.lua"] = [[
+    local include = gFunc.LoadFile("common/gcinclude.lua")
+    gcdisplay = gFunc.LoadFile("common/gcdisplay.lua")
+    return {
+      OnLoad = function()
+        include.Initialize()
+        gcdisplay.Initialize()
+        gcdisplay.CreateToggle("DTset", false)
+        gcdisplay.CreateCycle("MeleeSet", {"Default", "Hybrid"})
+        assert(gcdisplay.GetToggle("DTset") == false)
+      end,
+      OnUnload = function() include.Unload(); gcdisplay.Unload() end,
+      HandleDefault = function()
+        print(gcdisplay.GetCycle("MeleeSet") .. "|" .. tostring(gcdisplay.GetToggle("DTset")))
+      end
+    }
+  ]]
+  assert(lac.load("ashitacast/Tester_100/IntegratedModes.lua"), table.concat(said, " | "))
+  lac.command({"modes"})
+  assert(shown and #spec.elements == 3)
+  cb(nil, {kind="press", id="MeleeSet", index=1})
+  cb(nil, {kind="press", id="DTset", index=1})
+  lac.tick()
+  assert(said[#said]:find("Hybrid|true", 1, true))
+  local before = #said
+  lac.unload()
+  assert(not shown and not lac.loaded())
+  for i = before + 1, #said do
+    assert(not said[i]:find("duplicate unload", 1, true))
+  end
+  FILES["ashitacast/Tester_100/common/gcdisplay.lua"] = nil
+  FILES["ashitacast/Tester_100/common/gcinclude.lua"] = nil
+  FILES["ashitacast/Tester_100/IntegratedModes.lua"] = nil
+  ui = original_ui
+end

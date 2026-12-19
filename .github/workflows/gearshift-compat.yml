@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: gearshift-compat-${{ github.ref }}
+  group: gearshift-compat-${{ github.sha }}
   cancel-in-progress: true
 jobs:
   gearshift:

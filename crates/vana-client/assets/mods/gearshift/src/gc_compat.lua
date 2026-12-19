@@ -40,6 +40,7 @@ function M.attach(d, report)
   end
   if type(unload) == "function" then
     d.Unload = function(...)
+      if not initialized then return end
       initialized = false
       return unload(...)
     end
