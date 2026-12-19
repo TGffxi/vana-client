@@ -138,3 +138,20 @@ end
 assert(table.concat(said, " | "):find("profile must return a table", 1, true))
 assert(lac.load("ashitacast/Tester_100/WHM.lua"))
 lac.unload()
+
+
+-- Imported Ashita libraries retain their original Windows paths and chat syntax.
+game.stats = function() return { attack = 123, defense = 456 } end
+FILES["ashitacast/Tester_100/common/Helper.lua"] = [[return { value = 42 }]]
+FILES["ashitacast/Tester_100/Compat.lua"] = [=[
+  local helper = gFunc.LoadFile('common\\Helper.lua')
+  assert(helper.value == 42)
+  local p = AshitaCore:GetMemoryManager():GetPlayer()
+  assert(p:GetAttack() == 123 and p:GetDefense() == 456)
+  assert(AshitaCore:GetResourceManager():GetString("jobs.names_abbr", p:GetMainJob()) == "WHM")
+  print(chat.header("Compatibility"):append(chat.message("loaded")))
+  return {}
+]=]
+assert(lac.load("ashitacast/Tester_100/Compat.lua"))
+assert(table.concat(said, " | "):find("[Compatibility] loaded", 1, true))
+lac.unload()

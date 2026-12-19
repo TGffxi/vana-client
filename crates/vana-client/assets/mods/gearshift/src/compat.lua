@@ -108,6 +108,27 @@ end
 string.args = M.tokens
 function string.fmt(s, ...) return s:format(...) end
 
+-- Ashita's chat helpers return appendable formatted strings. Keep the text
+-- readable in Vana's chat without copying Ashita's colour control bytes.
+function M.ashita_chat()
+  local methods = {}
+  local meta = { __index = methods, __tostring = function(self) return self.text end }
+  function methods:append(value)
+    self.text = self.text .. tostring(value)
+    return self
+  end
+  local function value(text)
+    return setmetatable({ text = tostring(text or "") }, meta)
+  end
+  local api = {
+    header = function(text) return value("[" .. tostring(text or "") .. "] ") end,
+    message = value, warning = value, error = value, success = value,
+    color1 = function(_, text) return value(text) end,
+    color2 = function(_, text) return value(text) end,
+  }
+  return api
+end
+
 -- The globals a 5.1 file expects, put in `env`.
 function M.install(env)
   env.unpack = table.unpack

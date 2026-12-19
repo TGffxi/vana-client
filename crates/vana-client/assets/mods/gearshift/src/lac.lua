@@ -374,11 +374,20 @@ local function make_ashitacore(run_command)
     GetSubJobLevel = function() return game.player().sub_level end,
     GetHPPercent = function() return game.player().hpp end,
     GetMPPercent = function() return game.player().mpp end,
+    GetAttack = function() local s = game.stats() return s and s.attack or 0 end,
+    GetDefense = function() local s = game.stats() return s and s.defense or 0 end,
   }
   local function obj(t) return setmetatable(t, { __index = function() return function() return 0 end end }) end
   local chatm = obj({ QueueCommand = function(_, _, cmd) run_command(cmd) end })
   local memory = obj({ GetPlayer = function() return obj(player) end })
-  return obj({ GetChatManager = function() return chatm end, GetMemoryManager = function() return memory end })
+  local resources = {
+    GetString = function(_, category, id)
+      if category == "jobs.names_abbr" then return res.job(id) or "?" end
+      error("Unsupported resource string category: " .. tostring(category), 2)
+    end,
+  }
+  return obj({ GetChatManager = function() return chatm end, GetMemoryManager = function() return memory end,
+    GetResourceManager = function() return resources end })
 end
 
 -- ---- Loading ----
@@ -405,6 +414,9 @@ end
 local run_command
 
 function M.load_file(path)
+  -- Original Ashita profiles commonly use Windows separators in their includes.
+  if type(path) ~= "string" then error("LoadFile expects a path", 2) end
+  path = path:gsub("\\", "/")
   local candidates = { path, path .. ".lua" }
   for _, dir in ipairs(M.dirs()) do
     candidates[#candidates + 1] = dir .. path
@@ -433,6 +445,7 @@ local function make_env()
   compat.install(e)
   e.print = function(...) local t = {} for i = 1, select("#", ...) do t[#t + 1] = tostring(select(i, ...)) end say(table.concat(t, " ")) end
   e._G = e
+  e.chat = compat.ashita_chat()
   e.gFunc, e.gData = make_gfunc(), make_gdata()
   e.gSettings = defaults()
   e.gState = {}
