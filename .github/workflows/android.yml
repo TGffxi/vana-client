@@ -4,7 +4,7 @@ name: Android
 
 on:
   push:
-    branches: [android]
+    branches: [android, android-login-fix]
   pull_request:
   workflow_dispatch:
     inputs:
