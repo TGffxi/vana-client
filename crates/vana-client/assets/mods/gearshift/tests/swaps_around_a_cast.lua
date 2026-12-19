@@ -226,3 +226,49 @@ FILES["ashitacast/Tester_100/Circular.lua"] = [[require("common/A"); return {}]]
 assert(not lac.load("ashitacast/Tester_100/Circular.lua"))
 assert(not lac.loaded())
 assert(table.concat(said, " | "):find("circular module dependency", 1, true))
+
+
+-- Native state adapters: current buffs at import, independent duplicate counts,
+-- one-shot callbacks, job and zone transitions, and isolation on reload.
+local native = require("src.ashita_state")
+local buff_list = {{id = 33}, {id = 214}, {id = 214}}
+local player_state = { main_job = 3, sub_job = 4, zone = 230 }
+local errors = {}
+local st = native.new({
+  buffs = function() return buff_list end,
+  player = function() return player_state end,
+}, res, function(e) errors[#errors + 1] = e end)
+local bc = st.modules.buffchange
+assert(bc.buffs[33] == 1 and bc.buffs[214] == 2)
+local gained, lost, once, sub, zone = 0, 0, 0, nil, nil
+bc.buffGain:register(function(id)
+  assert(id == 604 and bc.buffs[604] == 1)
+  gained = gained + 1
+end)
+bc.buffGain:once(function() once = once + 1 end)
+bc.buffLoss:register(function(id)
+  assert(id == 214 and bc.buffs[214] == 1)
+  lost = lost + 1
+end)
+st.modules.jobchange.onSubJobChange:register(function(job) sub = job end)
+st.modules.zonechange:register(function(new, old) assert(old == 230) zone = new end)
+buff_list = {{id = 33}, {id = 214}, {id = 604}}
+player_state.sub_job, player_state.zone = 2, 231
+st.refresh()
+st.refresh()
+assert(gained == 1 and lost == 1 and once == 1 and sub == "MNK" and zone == 231)
+assert(#errors == 0)
+local other = native.new({buffs = function() return {} end,
+  player = function() return player_state end}, res, function() end)
+assert(other.modules.buffchange.buffs[33] == nil)
+assert(other.modules.buffchange ~= bc)
+
+-- Use the native equivalent only when no user module resolves.
+FILES["ashitacast/Tester_100/Native.lua"] = [[
+  local buffs = require("common/buffChange")
+  assert(type(buffs.buffs) == "table")
+  assert(buffs == require("buffChange"))
+  return {}
+]]
+assert(lac.load("ashitacast/Tester_100/Native.lua"))
+lac.unload()

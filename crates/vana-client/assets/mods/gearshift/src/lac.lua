@@ -9,7 +9,7 @@ local LAC = names.LAC
 
 local M = {}
 
-local env, profile, display, source_path
+local env, profile, display, source_path, native_state
 M.file = nil
 local buffer, interim = {}, {}
 local current = "N/A"
@@ -484,7 +484,17 @@ local function make_env()
     key = key:gsub("%.", "/")
     if key == "fonts" then return display.fonts end
     local f = resolve_file(key)
-    if not f then error("could not load module: " .. name, 2) end
+    if not f then
+      -- Optional native equivalents for the original packet-dependent state libraries.
+      local kind = key:lower():match("^common/([^/]+)$") or key:lower():match("^([^/]+)$")
+      if kind == "buffchange" or kind == "jobchange" or kind == "zonechange" or kind == "event" then
+        if not native_state then
+          native_state = require("src.ashita_state").new(game, res, say)
+        end
+        return native_state.modules[kind]
+      end
+      error("could not load module: " .. name, 2)
+    end
     if modules[f] ~= nil then return modules[f] end
     if loading[f] then error("circular module dependency: " .. name, 2) end
     loading[f] = true
@@ -501,7 +511,7 @@ end
 function M.unload()
   if profile then call("OnUnload") end
   if display then display.clear() end
-  display, source_path = nil, nil
+  display, source_path, native_state = nil, nil, nil
   env, profile, M.file, action, buffer, interim, lock, delayed = nil, nil, nil, nil, {}, {}, nil, nil
 end
 
@@ -608,6 +618,7 @@ end
 -- The send tick: actions past their estimate end, a delayed mid set goes, and HandleDefault runs while idle.
 function M.tick()
   if not profile then return end
+  if native_state then native_state.refresh() end
   local now = clock()
   if action and now > action.ends then action = nil end
   if action then

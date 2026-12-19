@@ -131,3 +131,8 @@ is under way) is sent again every 2 seconds, up to 4 times, unless something els
   packer commands; slots the server marks encumbered are not skipped; augments are compared loosely, as above.
 - Spellcast: quick aliases (`//cure3`), partial player names as targets, `exportgear`, the debug log file; the
   timers are Spellcast's (no fast cast, no early finish), as it had them.
+
+
+### Native state adapters for imported Ashita libraries (compatibility branch)
+
+If an imported profile does not supply its own `event`, `buffChange`, `jobChange` or `zoneChange` module, Gearshift can supply a state-only equivalent through `require` (including `common/...`). Existing user files take precedence. For J-Haste installations testing these adapters, keep the original files backed up outside the profile search folders and omit the four replaced libraries. The adapter initializes buff counts from the current client state and updates them on the existing Gearshift tick, including duplicate effects. It reports job abbreviations and zone IDs; it does not fabricate Ashita packet data. Action-derived haste tiers, party effects, timers and other packet-dependent parts of J-Haste remain separate compatibility work.
