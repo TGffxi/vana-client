@@ -4,6 +4,7 @@
 
 local core = require("src.core")
 local compat = require("src.compat")
+local augment_meta = require("src.augment_meta")
 local names = require("src.names")
 local LAC = names.LAC
 
@@ -73,7 +74,8 @@ local function item_want(v)
     if type(augs) == "string" then augs = { augs } end
     local bag = v.Bag
     if type(bag) == "string" then bag = LAC.CONTAINERS[bag] end
-    return { name = v.Name, augments = augs, bag = bag, priority = tonumber(v.Priority) or 0 }
+    return { name = v.Name, augments = augs, bag = bag, priority = tonumber(v.Priority) or 0,
+      test = augment_meta.constraint(v.AugPath, v.AugRank, v.AugTrial) }
   end
 end
 

@@ -272,3 +272,58 @@ FILES["ashitacast/Tester_100/Native.lua"] = [[
 ]]
 assert(lac.load("ashitacast/Tester_100/Native.lua"))
 lac.unload()
+
+
+-- Augmented copies must not be interchangeable simply because their names match.
+local meta = require("src.augment_meta")
+local path_a = string.char(2, 0x20, 4) .. string.rep("\0", 21)
+local path_d = string.char(2, 0x20, 7) .. string.rep("\0", 21)
+local trial = string.char(2, 0x40) .. string.rep("\0", 8) .. string.pack("<I2", 5462) .. string.rep("\0", 12)
+assert(meta.constraint("D", 1)(path_d))
+assert(not meta.constraint("D", 1)(path_a))
+assert(not meta.constraint("D", 2)(path_d))
+assert(meta.constraint(nil, nil, 5462)(trial))
+assert(not meta.constraint(nil, nil, 5463)(trial))
+assert(not meta.constraint("unknown")(path_d))
+assert(not meta.constraint("D")(nil))
+assert(not meta.constraint(nil, 0)(string.rep("\0", 24)))
+
+ITEMS[1005] = { name = "Augmented Hat", slots = 1 << 4, jobs = 1 << 3, level = 1 }
+game.items = function(bag)
+  if bag ~= 0 then return {} end
+  return {
+    { bag = 0, slot = 1, id = 1005, count = 1, extdata = path_a },
+    { bag = 0, slot = 2, id = 1005, count = 1, extdata = path_d },
+    { bag = 0, slot = 3, id = 1005, count = 1, extdata = trial },
+  }
+end
+FILES["ashitacast/Tester_100/Augments.lua"] = [[
+  return { HandleDefault = function()
+    gFunc.Equip("Head", { Name = "Augmented Hat", AugPath = "D", AugRank = 1 })
+  end }
+]]
+core.sent = {}
+assert(lac.load("ashitacast/Tester_100/Augments.lua"))
+lac.tick()
+assert(core.sent[4] and core.sent[4].index == 2, "path D must select the second copy")
+lac.unload()
+core.sent = {}
+FILES["ashitacast/Tester_100/Trial.lua"] = [[
+  return { HandleDefault = function()
+    gFunc.Equip("Head", { Name = "Augmented Hat", AugTrial = 5462 })
+  end }
+]]
+assert(lac.load("ashitacast/Tester_100/Trial.lua"))
+lac.tick()
+assert(core.sent[4] and core.sent[4].index == 3, "trial must select the third copy")
+lac.unload()
+core.sent = {}
+FILES["ashitacast/Tester_100/InvalidAug.lua"] = [[
+  return { HandleDefault = function()
+    gFunc.Equip("Head", { Name = "Augmented Hat", AugPath = "unknown" })
+  end }
+]]
+assert(lac.load("ashitacast/Tester_100/InvalidAug.lua"))
+lac.tick()
+assert(not core.sent[4], "invalid path must not equip an arbitrary copy")
+lac.unload()
