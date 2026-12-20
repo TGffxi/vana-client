@@ -18,7 +18,7 @@ function M.start(p,radius,ws,now)
   end
   return { origin = {x=p.pos.x,z=p.pos.z}, zone=p.zone, player=p.id, job=p.main_job,
     radius=radius, ws=ws, target=nil, state="Searching", started=now,
-    due=now, moving=false, progress_at=now, active=true }
+    due=now, moving=false, progress_at=now, active=true, ws_due=now, turn_due=now }
 end
 
 function M.stop(s,why)
@@ -45,13 +45,16 @@ local function pick(s,entities,me)
   return best
 end
 
-local function move(s,p,goal,now,label,within)
+local function move(s,p,goal,now,label,within,plan)
   s.state=label
   if not s.moving then
     s.moving=true
     s.last_pos={x=p.pos.x,z=p.pos.z}
     s.progress_at=now
+    s.move_started=now
     s.due=now
+  elseif now-s.move_started>=45 then
+    return M.stop(s,"Stopped: approach timeout")
   elseif d2(s.last_pos,p.pos)>=0.25 then
     s.progress_at=now
     s.last_pos={x=p.pos.x,z=p.pos.z}
@@ -60,14 +63,28 @@ local function move(s,p,goal,now,label,within)
   end
   if now<s.due then return end
   s.due=now+0.8
-  return {kind="run",x=goal.x,z=goal.z,within=within}
+  local next_step=plan and plan(s,p.pos,goal,within) or (not plan and {x=goal.x,z=goal.z,within=within})
+  if not next_step then return M.stop(s,"Stopped: no safe local route") end
+  if next_step.detour then s.state=label.." (detour)" end
+  return {kind="run",x=next_step.x,z=next_step.z,within=next_step.within}
 end
 
 local function halt(s)
   if s.moving then s.moving=false; return {kind="stop"} end
 end
 
-function M.tick(s,p,entities,ready,now,blocked)
+local function heading(p,target)
+  if d2(p.pos,target.pos)<0.0625 then return nil end
+  return math.atan(-(target.pos.z-p.pos.z),target.pos.x-p.pos.x)%(2*math.pi)
+end
+local function needs_turn(p,h)
+  return h and type(p.heading)=="number" and math.abs((h-p.heading+math.pi)%(2*math.pi)-math.pi)>0.4
+end
+local function find(entities,id)
+  if id then for _,e in ipairs(entities or {}) do if e.id==id then return e end end end
+end
+
+function M.tick(s,p,entities,ready,now,blocked,plan)
   if not s or not s.active then return end
   if not p or not valid(p.pos) or p.id~=s.player or p.zone~=s.zone or p.main_job~=s.job
     or not p.hp or p.hp<=0 or (p.status~=0 and p.status~=1) then
@@ -79,33 +96,76 @@ function M.tick(s,p,entities,ready,now,blocked)
     return halt(s)
   end
 
-  local target
-  if s.target then
-    for _,e in ipairs(entities or {}) do if e.id==s.target then target=e; break end end
-  end
+  local target=find(entities,s.target)
   if p.status==1 then
     s.engage_at=nil
-    if not s.target or (p.main_target or p.target)~=s.target then
-      return M.stop(s,"Stopped: different combat target")
+    local actual=p.main_target or p.target
+    if not s.target then return M.stop(s,"Stopped: different combat target") end
+    if actual~=s.target then
+      -- Only accept the game's replacement after the old target is gone/dead, and
+      -- only a valid in-area target already claimed by us or attacking us.
+      local next_target=find(entities,actual)
+      local old_dead=not target or (target.hpp or 0)<=0 or target.status==2 or target.status==3
+      if old_dead and eligible(s,next_target,p,true)
+        and (next_target.claim==p.id or next_target.target_id==p.id) then
+        target=next_target
+        s.target=actual
+        s.lost_at=nil
+        s.ws_tries=0
+        s.last_ws_tp=nil
+      elseif old_dead and (not actual or actual==0) then
+        s.state="Waiting for combat to end"
+        s.lost_at=s.lost_at or now
+        if now-s.lost_at>5 then return M.stop(s,"Stopped: target unavailable") end
+        return halt(s)
+      else
+        return M.stop(s,"Stopped: different combat target")
+      end
     end
-    local h=halt(s)
-    if h then return h end
     if not eligible(s,target,p,true) then
+      if target and valid(target.pos) and not inside(s,target.pos) then
+        return M.stop(s,"Stopped: target left radius")
+      end
       s.state="Waiting for combat to end"
       s.lost_at=s.lost_at or now
       if now-s.lost_at>5 then return M.stop(s,"Stopped: target unavailable") end
-      return
+      return halt(s)
     end
     s.lost_at=nil
+    local distance=target.distance or math.sqrt(d2(p.pos,target.pos))
+    if not ready then
+      s.state="Waiting for action"
+      return halt(s)
+    end
+    if distance>3.5 then
+      return move(s,p,target.pos,now,"Following combat target",2.5,plan)
+    end
+    local h=halt(s)
+    if h then return h end
     s.state="Fighting"
-    if ready and (p.tp or 0)>=1000 and now>=s.due and (target.distance or math.huge)<=4 then
-      s.due=now+3
-      return {kind="ws",id=s.ws,target=s.target}
+    local tp=p.tp or 0
+    if tp<1000 or (s.last_ws_tp and tp<s.last_ws_tp) then
+      s.ws_tries=0
+      s.last_ws_tp=nil
+    end
+    local face=heading(p,target)
+    if tp>=1000 and now>=s.ws_due and distance<=4 then
+      if (s.ws_tries or 0)>=3 then return M.stop(s,"Stopped: weapon skill not confirmed") end
+      s.ws_tries=(s.ws_tries or 0)+1
+      s.last_ws_tp=tp
+      s.ws_due=now+3
+      return {kind="ws",id=s.ws,target=s.target,heading=face}
+    end
+    if needs_turn(p,face) and now>=s.turn_due then
+      s.turn_due=now+0.8
+      return {kind="turn",heading=face}
     end
     return
   end
 
   s.lost_at=nil
+  s.ws_tries=0
+  s.last_ws_tp=nil
   if not eligible(s,target,p,true) then
     s.target=nil
     s.engage_at=nil
@@ -117,12 +177,12 @@ function M.tick(s,p,entities,ready,now,blocked)
   end
   if not target then
     s.target=nil
-    if d2(s.origin,p.pos)>1 then return move(s,p,s.origin,now,"Returning to start",0.8) end
+    if d2(s.origin,p.pos)>1 then return move(s,p,s.origin,now,"Returning to start",0.8,plan) end
     s.state="Waiting for monsters"
     return halt(s)
   end
   if (target.distance or math.sqrt(d2(p.pos,target.pos)))>3 then
-    return move(s,p,target.pos,now,"Approaching",2.5)
+    return move(s,p,target.pos,now,"Approaching",2.5,plan)
   end
   local h=halt(s)
   if h then return h end
@@ -130,7 +190,7 @@ function M.tick(s,p,entities,ready,now,blocked)
   if ready and now>=s.due then
     s.engage_at=s.engage_at or now
     s.due=now+2.5
-    return {kind="attack",target=target.id}
+    return {kind="attack",target=target.id,heading=heading(p,target)}
   end
 end
 

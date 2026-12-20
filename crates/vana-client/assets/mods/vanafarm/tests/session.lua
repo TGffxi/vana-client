@@ -69,3 +69,42 @@ tick(loop,p(0,0,1,0,7),{e(7,1,0,1)},1)
 assert(loop.engage_at==nil)
 assert(tick(loop,p(0,0),{e(8,1,0)},20).kind=="attack")
 assert(loop.target==8 and loop.active)
+
+-- Moving monster during combat, including the radius boundary.
+local chase=assert(M.start(p(0,0),20,44,0))
+assert(tick(chase,p(0,0),{e(7,1,0)},0).kind=="attack")
+a=tick(chase,p(0,0,1,1000,7),{e(7,9,0,1,9)},1)
+assert(a.kind=="run" and a.x==9 and chase.origin.x==0)
+a=tick(chase,p(7,0,1,1000,7),{e(7,9,0,1,2)},2)
+assert(a.kind=="stop")
+a=tick(chase,p(7,0,1,1000,7),{e(7,9,0,1,2)},3)
+assert(a.kind=="ws" and a.heading==0)
+tick(chase,p(7,0,1,1000,7),{e(7,21,0,1,14)},4)
+assert(not chase.active)
+-- Accept only an in-area replacement already attacking/claimed by us after previous death.
+local swap=assert(M.start(p(0,0),20,44,0))
+swap.target=7
+local dead=e(7,1,0); dead.hpp=0
+local next=e(8,2,0,1)
+a=tick(swap,p(0,0,1,1000,8),{dead,next},1)
+assert(swap.active and swap.target==8 and a.kind=="ws")
+local manual=assert(M.start(p(0,0),20,44,0))
+manual.target=7
+tick(manual,p(0,0,1,1000,8),{e(7,1,0),next},1)
+assert(not manual.active)
+-- Facing correction without a weapon skill, and bounded WS refusal retries.
+local face=assert(M.start(p(0,0),20,44,0))
+face.target=7
+local me2=p(0,0,1,0,7); me2.heading=math.pi
+a=tick(face,me2,{e(7,1,0,1)},1)
+assert(a.kind=="turn" and a.heading==0)
+local ws=assert(M.start(p(0,0),20,44,0)); ws.target=7
+for _,t in ipairs({1,4,7}) do
+  assert(tick(ws,p(0,0,1,1000,7),{e(7,1,0,1)},t).kind=="ws")
+end
+tick(ws,p(0,0,1,1000,7),{e(7,1,0,1)},10)
+assert(not ws.active)
+-- The local planner's failure must end movement rather than blindly run into the wall.
+local no_path=assert(M.start(p(0,0),20,44,0))
+a=M.tick(no_path,p(0,0),{e(7,9,0,0,9)},true,0,false,function() return nil end)
+assert(a.kind=="stop" and not no_path.active)

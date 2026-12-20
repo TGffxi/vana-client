@@ -874,6 +874,7 @@ fn ensure_bundled_vanafarm(root: &Path) {
     }
     const FILES: &[(&str, &str)] = &[
         ("src/session.lua", include_str!("../../../assets/mods/vanafarm/src/session.lua")),
+        ("src/navigation.lua", include_str!("../../../assets/mods/vanafarm/src/navigation.lua")),
         ("init.lua", include_str!("../../../assets/mods/vanafarm/init.lua")),
         ("mod.toml", include_str!("../../../assets/mods/vanafarm/mod.toml")),
     ];

@@ -1,5 +1,9 @@
 -- Opt-in UI. Uses the same checked actions as the client menus; no packet hooks.
 local session=require("src.session")
+local navigation=require("src.navigation")
+local function plan(s,from,goal,within)
+  return navigation.plan(s,from,goal,within,{floor=game.floor,raycast=game.raycast})
+end
 local WIN="vanafarm"
 local radii={5,10,15,20,25,30,40,50,60,80}
 local radius_at=6
@@ -50,6 +54,7 @@ end
 local function dispatch(a)
   if not a then return true end
   local ok,err=pcall(function()
+    if a.heading then actions.turn(a.heading) end
     if a.kind=="run" then actions.run_to(a.x,a.z,a.within)
     elseif a.kind=="stop" then actions.stop()
     elseif a.kind=="attack" then actions.attack(a.target)
@@ -115,7 +120,12 @@ timer.every(0.25,function()
   local i=game.info()
   if not i or not ui.is_open(WIN) then stop("Stopped: session unavailable"); return end
   local blocked=not not (i.event or i.chat_open or i.menu_open or game.event())
-  local a=session.tick(current,p,game.entities({kinds={"mob"}}),game.action_ready(),clock(),blocked)
+  local ok,a=pcall(session.tick,current,p,game.entities({kinds={"mob"}}),game.action_ready(),clock(),blocked,plan)
+  if not ok then
+    stop("Stopped: navigation or session error")
+    say(tostring(a))
+    return
+  end
   status=current.state
   dispatch(a)
   show_status()
