@@ -655,6 +655,12 @@ enum Cmd {
         /// Title rows with long notes: the Commands window on long target names, a target with a long name.
         #[arg(long)]
         titles: bool,
+        /// Render the mobile touch layout in the offline UI preview.
+        #[arg(long)]
+        touch: bool,
+        /// Render controller button hints in the offline UI preview.
+        #[arg(long)]
+        pad: bool,
         /// Edge windows held by the top edge under the top bar (one open, one folded), and tab groups of them held by
         /// the left and the right edges.
         #[arg(long)]
@@ -1527,6 +1533,8 @@ pub fn entry() -> Result<()> {
             favs,
             modes,
             titles,
+            touch,
+            pad,
             top_edge,
             settings,
             gm,
@@ -1555,6 +1563,8 @@ pub fn entry() -> Result<()> {
                     favs,
                     modes,
                     titles,
+                    touch,
+                    pad,
                     top_edge,
                     settings,
                     gm,

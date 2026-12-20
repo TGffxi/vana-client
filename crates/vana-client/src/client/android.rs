@@ -275,6 +275,21 @@ impl App {
     /// right or middle drag still does.
     pub(super) fn android_touch(&mut self, touch: Touch) {
         let at = (touch.location.x, touch.location.y);
+        // Keep the existing pointer path, but also tell egui it was a finger.
+        // Modern UI uses this to enable swipe scrolling and tap-to-inspect.
+        let ppp = self.gfx.as_ref().map_or(1.0, |g| g.egui_ctx.pixels_per_point() as f64).max(0.01);
+        self.synth_events.push(egui::Event::Touch {
+            device_id: egui::TouchDeviceId(0),
+            id: egui::TouchId(touch.id),
+            phase: match touch.phase {
+                TouchPhase::Started => egui::TouchPhase::Start,
+                TouchPhase::Moved => egui::TouchPhase::Move,
+                TouchPhase::Ended => egui::TouchPhase::End,
+                TouchPhase::Cancelled => egui::TouchPhase::Cancel,
+            },
+            pos: egui::pos2((at.0 / ppp) as f32, (at.1 / ppp) as f32),
+            force: None,
+        });
         self.cursor_in = true;
         if self.look_grab.is_none() && self.first_run.is_none() {
             self.mouse.visible = true;

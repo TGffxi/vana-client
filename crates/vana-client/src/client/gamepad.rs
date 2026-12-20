@@ -1080,6 +1080,11 @@ impl Gamepad {
     }
 
     /// The connected pads' names (gilrs's, else SDL's), the one that plays first.
+    /// Whether a controller is connected (the modern interface marks its cursor with the confirm button then).
+    pub fn connected(&self) -> bool {
+        !self.pads().is_empty()
+    }
+
     pub fn pads(&self) -> Vec<String> {
         #[cfg(target_os = "android")]
         if let Some(name) = super::gamepad_android::name() {

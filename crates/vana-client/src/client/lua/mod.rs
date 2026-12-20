@@ -26,6 +26,7 @@ mod vm;
 pub(super) mod window;
 
 pub(in crate::client) use input::combo_label;
+pub(in crate::client) use skin::Skin;
 pub(in crate::client) use state::Placed;
 
 use super::World;
@@ -652,7 +653,7 @@ fn ensure_touch_controls(mods_root: &Path, data_root: &Path, cfg: &mut crate::co
     let dir = mods_root.join("touch-controls");
     // The fork owns these four source files; upgrade them in place, keeping mod-data and preferences.
     let existing = manifest::read(&dir).ok();
-    let bundled_version = "2.1.0";
+    let bundled_version = "2.2.0";
     if existing.as_ref().is_some_and(|m| m.version == bundled_version)
         && TOUCH_CONTROLS_FILES.iter().all(|(rel, _)| dir.join(rel).is_file())
     {
@@ -700,8 +701,174 @@ fn ensure_touch_controls(mods_root: &Path, data_root: &Path, cfg: &mut crate::co
     false
 }
 
+// Mobile UI is optional. Do not grant the upstream mod's actions, automation or packet permissions on install.
+#[cfg(target_os = "android")]
+const MOBILE_UI_FILES: &[(&str, &str)] = &[
+    ("data/status_duration.tsv", include_str!("../../../assets/mods/mobile-ui/data/status_duration.tsv")),
+    ("init.lua", include_str!("../../../assets/mods/mobile-ui/init.lua")),
+    ("mod.toml", include_str!("../../../assets/mods/mobile-ui/mod.toml")),
+    ("modules/bags.lua", include_str!("../../../assets/mods/mobile-ui/modules/bags.lua")),
+    ("modules/bags/categories.lua", include_str!("../../../assets/mods/mobile-ui/modules/bags/categories.lua")),
+    ("modules/bags/match.lua", include_str!("../../../assets/mods/mobile-ui/modules/bags/match.lua")),
+    ("modules/bags/organize.lua", include_str!("../../../assets/mods/mobile-ui/modules/bags/organize.lua")),
+    ("modules/bags/rema_scan.lua", include_str!("../../../assets/mods/mobile-ui/modules/bags/rema_scan.lua")),
+    ("modules/bags/style.lua", include_str!("../../../assets/mods/mobile-ui/modules/bags/style.lua")),
+    ("modules/dock.lua", include_str!("../../../assets/mods/mobile-ui/modules/dock.lua")),
+    ("modules/dock/opts.lua", include_str!("../../../assets/mods/mobile-ui/modules/dock/opts.lua")),
+    ("modules/dock/scan.lua", include_str!("../../../assets/mods/mobile-ui/modules/dock/scan.lua")),
+    ("modules/dock/style.lua", include_str!("../../../assets/mods/mobile-ui/modules/dock/style.lua")),
+    ("modules/dock/util.lua", include_str!("../../../assets/mods/mobile-ui/modules/dock/util.lua")),
+    ("modules/frame.lua", include_str!("../../../assets/mods/mobile-ui/modules/frame.lua")),
+    ("modules/native_hide.lua", include_str!("../../../assets/mods/mobile-ui/modules/native_hide.lua")),
+    ("modules/notify.lua", include_str!("../../../assets/mods/mobile-ui/modules/notify.lua")),
+    ("modules/party.lua", include_str!("../../../assets/mods/mobile-ui/modules/party.lua")),
+    ("modules/party/status.lua", include_str!("../../../assets/mods/mobile-ui/modules/party/status.lua")),
+    ("modules/party/style.lua", include_str!("../../../assets/mods/mobile-ui/modules/party/style.lua")),
+    ("modules/status_packets.lua", include_str!("../../../assets/mods/mobile-ui/modules/status_packets.lua")),
+    ("modules/targets.lua", include_str!("../../../assets/mods/mobile-ui/modules/targets.lua")),
+    ("modules/targets/combat.lua", include_str!("../../../assets/mods/mobile-ui/modules/targets/combat.lua")),
+    ("modules/targets/debuffs.lua", include_str!("../../../assets/mods/mobile-ui/modules/targets/debuffs.lua")),
+    ("modules/targets/duration.lua", include_str!("../../../assets/mods/mobile-ui/modules/targets/duration.lua")),
+    ("modules/targets/style.lua", include_str!("../../../assets/mods/mobile-ui/modules/targets/style.lua")),
+    ("modules/where.lua", include_str!("../../../assets/mods/mobile-ui/modules/where.lua")),
+    ("modules/where/netstat.lua", include_str!("../../../assets/mods/mobile-ui/modules/where/netstat.lua")),
+    ("modules/where/style.lua", include_str!("../../../assets/mods/mobile-ui/modules/where/style.lua")),
+];
+
+#[cfg(target_os = "android")]
+fn ensure_bundled_mobile_ui(root: &Path) {
+    let dir = root.join("mobile-ui");
+    // Never overwrite an existing user installation or its settings.
+    if dir.join("mod.toml").is_file() {
+        return;
+    }
+    for &(rel, content) in MOBILE_UI_FILES.iter().filter(|(p, _)| *p != "mod.toml")
+        .chain(MOBILE_UI_FILES.iter().filter(|(p, _)| *p == "mod.toml"))
+    {
+        let path = dir.join(rel);
+        if let Some(parent) = path.parent()
+            && let Err(e) = std::fs::create_dir_all(parent)
+        {
+            log::warn!("mobile-ui mkdir {}: {e}", parent.display());
+            return;
+        }
+        if let Err(e) = std::fs::write(&path, content) {
+            log::warn!("mobile-ui write {}: {e}", path.display());
+            return;
+        }
+    }
+}
+
+// Optional VanaGear (server-specific): install files, never auto-enable or grant permissions.
+#[cfg(target_os = "android")]
+fn ensure_bundled_vanagear(root: &Path) {
+    let dir = root.join("vc-vanagear");
+    if dir.join("mod.toml").is_file() {
+        return;
+    }
+    const FILES: &[(&str, &[u8])] = &[
+        ("data/abilities.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/abilities.lua")),
+        ("data/augments.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/augments.lua")),
+        ("data/build.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/build.lua")),
+        ("data/enfeebles.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/enfeebles.lua")),
+        ("data/gearsets.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/gearsets.lua")),
+        ("data/gifts.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/gifts.lua")),
+        ("data/items.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/items.lua")),
+        ("data/jobs/BLM.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/jobs/BLM.lua")),
+        ("data/jobs/BLU.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/jobs/BLU.lua")),
+        ("data/jobs/BRD.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/jobs/BRD.lua")),
+        ("data/jobs/BST.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/jobs/BST.lua")),
+        ("data/jobs/COR.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/jobs/COR.lua")),
+        ("data/jobs/DNC.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/jobs/DNC.lua")),
+        ("data/jobs/DRG.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/jobs/DRG.lua")),
+        ("data/jobs/DRK.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/jobs/DRK.lua")),
+        ("data/jobs/GEO.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/jobs/GEO.lua")),
+        ("data/jobs/MNK.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/jobs/MNK.lua")),
+        ("data/jobs/NIN.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/jobs/NIN.lua")),
+        ("data/jobs/PLD.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/jobs/PLD.lua")),
+        ("data/jobs/PUP.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/jobs/PUP.lua")),
+        ("data/jobs/RDM.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/jobs/RDM.lua")),
+        ("data/jobs/RNG.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/jobs/RNG.lua")),
+        ("data/jobs/RUN.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/jobs/RUN.lua")),
+        ("data/jobs/SAM.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/jobs/SAM.lua")),
+        ("data/jobs/SCH.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/jobs/SCH.lua")),
+        ("data/jobs/SMN.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/jobs/SMN.lua")),
+        ("data/jobs/THF.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/jobs/THF.lua")),
+        ("data/jobs/WAR.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/jobs/WAR.lua")),
+        ("data/jobs/WHM.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/jobs/WHM.lua")),
+        ("data/latents.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/latents.lua")),
+        ("data/mods.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/mods.lua")),
+        ("data/slotblocks.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/slotblocks.lua")),
+        ("data/traits.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/traits.lua")),
+        ("data/weaponskills.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/weaponskills.lua")),
+        ("data/wselements.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/wselements.lua")),
+        ("init.lua", include_bytes!("../../../assets/mods/vc-vanagear/init.lua")),
+        ("src/build/bis.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/build/bis.lua")),
+        ("src/build/blu.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/build/blu.lua")),
+        ("src/build/cache.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/build/cache.lua")),
+        ("src/build/lru.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/build/lru.lua")),
+        ("src/build/pick.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/build/pick.lua")),
+        ("src/build/run.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/build/run.lua")),
+        ("src/build/server.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/build/server.lua")),
+        ("src/build/sets.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/build/sets.lua")),
+        ("src/build/stats.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/build/stats.lua")),
+        ("src/build/window.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/build/window.lua")),
+        ("src/build/ws.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/build/ws.lua")),
+        ("src/compat.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/compat.lua")),
+        ("src/core.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/core.lua")),
+        ("src/equip_grid.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/equip_grid.lua")),
+        ("src/lac.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/lac.lua")),
+        ("src/names.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/names.lua")),
+        ("src/vg.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/vg.lua")),
+        ("src/vg/actions.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/vg/actions.lua")),
+        ("src/vg/data.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/vg/data.lua")),
+        ("src/vg/lists.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/vg/lists.lua")),
+        ("src/vg/pieces.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/vg/pieces.lua")),
+        ("src/vg/plan.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/vg/plan.lua")),
+        ("src/vg/player.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/vg/player.lua")),
+        ("src/vg/roles.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/vg/roles.lua")),
+        ("src/vg/score.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/vg/score.lua")),
+        ("src/vg/wsguide.lua", include_bytes!("../../../assets/mods/vc-vanagear/src/vg/wsguide.lua")),
+        ("tests/build_cache.lua", include_bytes!("../../../assets/mods/vc-vanagear/tests/build_cache.lua")),
+        ("tests/builder_sets.lua", include_bytes!("../../../assets/mods/vc-vanagear/tests/builder_sets.lua")),
+        ("tests/equipset_slots.lua", include_bytes!("../../../assets/mods/vc-vanagear/tests/equipset_slots.lua")),
+        ("tests/lru_cache.lua", include_bytes!("../../../assets/mods/vc-vanagear/tests/lru_cache.lua")),
+        ("tests/reads_item_descriptions.lua", include_bytes!("../../../assets/mods/vc-vanagear/tests/reads_item_descriptions.lua")),
+        ("tests/refused_swaps_resent.lua", include_bytes!("../../../assets/mods/vc-vanagear/tests/refused_swaps_resent.lua")),
+        ("tests/resolve_actual.lua", include_bytes!("../../../assets/mods/vc-vanagear/tests/resolve_actual.lua")),
+        ("tests/resolve_owned.lua", include_bytes!("../../../assets/mods/vc-vanagear/tests/resolve_owned.lua")),
+        ("tests/server_items.lua", include_bytes!("../../../assets/mods/vc-vanagear/tests/server_items.lua")),
+        ("tests/specialty_actions.lua", include_bytes!("../../../assets/mods/vc-vanagear/tests/specialty_actions.lua")),
+        ("tests/stage_cast.lua", include_bytes!("../../../assets/mods/vc-vanagear/tests/stage_cast.lua")),
+        ("tests/sub_job_gear.lua", include_bytes!("../../../assets/mods/vc-vanagear/tests/sub_job_gear.lua")),
+        ("tests/sub_wear_resolve.lua", include_bytes!("../../../assets/mods/vc-vanagear/tests/sub_wear_resolve.lua")),
+        ("tests/swaps_around_a_cast.lua", include_bytes!("../../../assets/mods/vc-vanagear/tests/swaps_around_a_cast.lua")),
+        ("tests/vg_builder.lua", include_bytes!("../../../assets/mods/vc-vanagear/tests/vg_builder.lua")),
+        ("tests/vg_commands.lua", include_bytes!("../../../assets/mods/vc-vanagear/tests/vg_commands.lua")),
+        ("tests/vg_engine.lua", include_bytes!("../../../assets/mods/vc-vanagear/tests/vg_engine.lua")),
+        ("tests/vg_plan.lua", include_bytes!("../../../assets/mods/vc-vanagear/tests/vg_plan.lua")),
+        ("tests/vg_player.lua", include_bytes!("../../../assets/mods/vc-vanagear/tests/vg_player.lua")),
+        ("tests/window_poll.lua", include_bytes!("../../../assets/mods/vc-vanagear/tests/window_poll.lua")),
+        ("mod.toml", include_bytes!("../../../assets/mods/vc-vanagear/mod.toml")),
+    ];
+    for &(rel, bytes) in FILES {
+        let path = dir.join(rel);
+        if let Some(parent) = path.parent()
+            && let Err(e) = std::fs::create_dir_all(parent) {
+            log::warn!("vc-vanagear mkdir {}: {e}", parent.display());
+            return;
+        }
+        if let Err(e) = std::fs::write(&path, bytes) {
+            log::warn!("vc-vanagear write {}: {e}", path.display());
+            return;
+        }
+    }
+}
+
 #[cfg(target_os = "android")]
 pub(in crate::client) fn ensure_android_defaults(cfg: &mut crate::config::Config) {
+    ensure_bundled_mobile_ui(&mods_dir());
+    ensure_bundled_vanagear(&mods_dir());
     if ensure_touch_controls(&mods_dir(), &data_dir(), cfg) {
         let _ = cfg.save();
     }
@@ -856,6 +1023,18 @@ impl Host {
         }
         if self.vms.iter().any(|v| v.manifest.id == m.id) {
             return Err(format!("{} is already loaded", m.id));
+        }
+        // Both gear engines own the same equipment lifecycle and command names.
+        // Keep both installed, but never start two simultaneously.
+        let other_gear = match m.id.as_str() {
+            "gearshift" => Some("vc-vanagear"),
+            "vc-vanagear" => Some("gearshift"),
+            _ => None,
+        };
+        if let Some(other) = other_gear
+            && self.vms.iter().any(|v| v.manifest.id == other)
+        {
+            return Err(format!("{} conflicts with {other}; unload {other} before switching gear engines", m.id));
         }
         let data = data_dir().join(&m.id);
         let char_file = Self::char_file(w);
@@ -3622,6 +3801,9 @@ mod tests {
             r#"ui.native.hide("command")"#,
             r#"ui.skin.sprite("nope", false)"#,
             r#"ui.skin.colour("nope", false)"#,
+            r#"ui.skin.metric("nope", 1)"#,
+            r#"ui.skin.metric("ui", 400)"#,
+            r#"ui.skin.metric("ui", "big")"#,
             r#"hud.rect("r", {anchor = "nope"})"#,
         ] {
             assert!(run(&a, bad).is_err(), "{bad}");
@@ -3643,6 +3825,16 @@ mod tests {
         }
         host.info.borrow_mut().skin.forget("a");
         assert_eq!((host.info.borrow().skin.ver, host.info.borrow().skin.colours.len()), (2, 0));
+        // A size is its mod's as a colour is: the newest in use, a release giving the one before it back.
+        run(&a, r#"ui.skin.metric("ui", 14); ui.skin.metric("pad", 0.5)"#).unwrap();
+        run(&b, r#"ui.skin.metric("ui", 20)"#).unwrap();
+        let text = || host.info.borrow().skin.metrics.get("ui").and_then(|v| v.last()).map(|e| e.1);
+        assert_eq!(text(), Some(20.0));
+        run(&b, r#"ui.skin.metric("ui", false)"#).unwrap();
+        assert_eq!(text(), Some(14.0));
+        assert_eq!(a.lua.load(r#"return ui.skin.list().metrics.ui.standard"#).eval::<f32>().unwrap(), 16.0);
+        run(&a, r#"ui.skin.reset()"#).unwrap();
+        assert!(host.info.borrow().skin.metrics.is_empty());
         host.set_native_rects(vec![("party".into(), [1.0, 2.0, 3.0, 4.0])], Vec::new());
         assert_eq!(
             a.lua
@@ -3873,6 +4065,22 @@ mod tests {
         assert_eq!(host.named("the-id"), Some(0));
         assert_eq!(host.named("other"), None);
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Gearshift and VanaGear are alternative engines, not two simultaneous equipment owners.
+    #[test]
+    fn gear_engines_are_mutually_exclusive() {
+        for (running, requested) in [("gearshift", "vc-vanagear"), ("vc-vanagear", "gearshift")] {
+            let mut host = Host::default();
+            let dir = PathBuf::from(".");
+            let m = manifest::Manifest { id: running.into(), ..Default::default() };
+            host.vms.push(Vm::new(m, dir.clone(), vm::Source::Dir(dir.clone())).unwrap());
+            let m = manifest::Manifest { id: requested.into(), ..Default::default() };
+            let err = host.load_with(None, m, dir.clone(), vm::Source::Dir(dir)).unwrap_err();
+            assert!(err.contains("conflicts with") && err.contains(running), "{err}");
+            assert_eq!(host.vms.len(), 1);
+            assert_eq!(host.vms[0].manifest.id, running);
+        }
     }
 
     /// A mod turned on outside the mod phase waits for it: queued once, loaded there (a failure reported), skipped if it
@@ -5699,7 +5907,7 @@ mod touch_controls_default_tests {
         assert!(mod_dir.join("init.lua").is_file());
         assert!(mod_dir.join("src/keys.lua").is_file());
         assert!(mod_dir.join("src/panel.lua").is_file());
-        assert_eq!(m.version, "2.1.0");
+        assert_eq!(m.version, "2.2.0");
         assert!(!mod_dir.join(".catalogue").exists());
         assert!(cfg.mods.iter().any(|r| r.name == "touch-controls" && r.enabled));
 
@@ -5714,13 +5922,13 @@ mod touch_controls_default_tests {
         assert!(!cfg.mods.iter().find(|r| r.name == "touch-controls").unwrap().enabled);
 
         // A release updates an old mod without resetting its enabled switch or unrelated files.
-        let old = TOUCH_CONTROLS_FILES[0].1.replace("2.1.0", "1.7.0");
+        let old = TOUCH_CONTROLS_FILES[0].1.replace("2.2.0", "1.7.0");
         std::fs::write(mod_dir.join("mod.toml"), old).unwrap();
         std::fs::write(mod_dir.join("init.lua"), "-- old").unwrap();
         std::fs::write(mod_dir.join(".catalogue"), "1.7.0").unwrap();
         std::fs::write(mod_dir.join("user-note.txt"), "keep").unwrap();
         assert!(!ensure_touch_controls(&mods_root, &data_root, &mut cfg));
-        assert_eq!(manifest::read(&mod_dir).unwrap().version, "2.1.0");
+        assert_eq!(manifest::read(&mod_dir).unwrap().version, "2.2.0");
         assert_eq!(std::fs::read_to_string(mod_dir.join("init.lua")).unwrap(), TOUCH_CONTROLS_FILES[1].1);
         assert_eq!(std::fs::read_to_string(mod_dir.join("user-note.txt")).unwrap(), "keep");
         assert!(!mod_dir.join(".catalogue").exists());

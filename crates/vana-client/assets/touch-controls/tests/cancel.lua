@@ -6,6 +6,8 @@ local cfg={on=true}
 local callbacks,rects,pressed,held={},{},{},{}
 local touch,mouse
 local mode="field"
+local mobile_regions=nil
+mods={call=function(id,name) assert(id=="mobile-ui" and name=="touch_regions"); if not mobile_regions then error("not loaded") end;return mobile_regions end}
 local obstacles={{name="chat",shown=true,x=0,y=470,w=900,h=250},{name="party",shown=true,x=1050,y=0,w=230,h=210}}
 local chat={shown=true,x=0,y=630,w=900,h=90,room={x=0,y=470,w=900,h=250}}
 settings={get=function(k)return cfg[k]end}
@@ -91,5 +93,15 @@ for _,wh in ipairs({{854,480},{1280,720},{1536,691},{1920,1080}})do
     end
   end
 end
+-- An overlay opening on a held stick releases movement, and owns subsequent taps.
+mode="field";frame()
+local sx,sy,sr=centre("move")
+assert(e("start",40,sx,sy-sr.h*0.36));frame();assert(held.numpad8)
+mobile_regions={{x=sr.x,y=sr.y,w=sr.w,h=sr.h}}
+frame();check_clear()
+assert(e("end",40,sx,sy))
+assert(not e("start",41,sx,sy))
+for _,r in pairs(rects)do assert(not panel.intersects(r,mobile_regions[1]))end
+mobile_regions=nil;frame()
 callbacks.logout();check_clear();assert(next(rects)==nil)
-print("Touch Controls 2.1: layout, native macros, target keys, multitouch, menu repeat, chat and cancellation passed")
+print("Touch Controls 2.2: layout, native macros, target keys, multitouch, menu repeat, chat and cancellation passed")
