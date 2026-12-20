@@ -28,10 +28,10 @@ a=tick(s,p(29,20,1,1000,2),{e(2,30,20,1)},5)
 assert(a.kind=="ws" and a.id==44 and a.target==2)
 assert(not tick(s,p(29,20,1,1000,2),{e(2,30,20,1)},5.5))
 -- Target dies, another outside radius is not selected. Return to original origin.
-s.engage_at=nil
-a=tick(s,p(29,20),{outside},9)
+assert(s.engage_at==nil,"confirmed engagement clears the engage timer")
+a=tick(s,p(29,20),{outside},12)
 assert(a.kind=="run" and a.x==10 and a.z==20 and s.target==nil)
-a=tick(s,p(10,20),{outside},10)
+a=tick(s,p(10,20),{outside},13)
 assert(a.kind=="stop" and s.state=="Waiting for monsters")
 assert(s.origin.x==10)
 -- New start uses a new origin. Foreign claims and pets are not attackable candidates.
@@ -61,3 +61,11 @@ local wrong=assert(M.start(p(0,0),10,44,0))
 wrong.target=7
 tick(wrong,p(0,0,1,1000,8),{},1)
 assert(not wrong.active)
+
+-- Confirmed engagement does not poison the next fight even after a long combat.
+local loop=assert(M.start(p(0,0),10,44,0))
+assert(tick(loop,p(0,0),{e(7,1,0)},0).kind=="attack")
+tick(loop,p(0,0,1,0,7),{e(7,1,0,1)},1)
+assert(loop.engage_at==nil)
+assert(tick(loop,p(0,0),{e(8,1,0)},20).kind=="attack")
+assert(loop.target==8 and loop.active)

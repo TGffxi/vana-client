@@ -84,6 +84,7 @@ function M.tick(s,p,entities,ready,now,blocked)
     for _,e in ipairs(entities or {}) do if e.id==s.target then target=e; break end end
   end
   if p.status==1 then
+    s.engage_at=nil
     if not s.target or (p.main_target or p.target)~=s.target then
       return M.stop(s,"Stopped: different combat target")
     end
@@ -105,14 +106,14 @@ function M.tick(s,p,entities,ready,now,blocked)
   end
 
   s.lost_at=nil
-  if s.engage_at and now-s.engage_at>=8 then
-    return M.stop(s,"Stopped: engage not confirmed")
-  end
   if not eligible(s,target,p,true) then
     s.target=nil
     s.engage_at=nil
     target=pick(s,entities,p)
     if target then s.target=target.id end
+  end
+  if s.engage_at and now-s.engage_at>=8 then
+    return M.stop(s,"Stopped: engage not confirmed")
   end
   if not target then
     s.target=nil

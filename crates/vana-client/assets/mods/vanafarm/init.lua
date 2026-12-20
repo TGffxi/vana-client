@@ -83,7 +83,7 @@ local function start()
   end
   local next_session,err=session.start(p,radii[radius_at],selected,clock())
   if not next_session then status=err; show_status(); return end
-  -- Explicit confirmation each session. No automatic start on loading, login or zone change.
+  -- Explicit manual start each session. No automatic start on loading, login or zone change.
   current=next_session
   status=current.state
   show_status()
