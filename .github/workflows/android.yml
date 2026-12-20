@@ -55,6 +55,8 @@ jobs:
           echo "certificate=$cert" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=$ver" >> "$GITHUB_OUTPUT"
+      - name: Signing verifier regression tests
+        run: bash release/test-verify-apk-certificate.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -118,9 +120,7 @@ jobs:
           bt="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
           report="$("$bt/apksigner" verify --verbose --print-certs "$apk")"
           printf '%s\n' "$report"
-          actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<<"$report" | tr '[:upper:]' '[:lower:]')"
-          [[ "$actual" == "$EXPECTED_CERTIFICATE" ]] || { echo "Signing certificate changed; refusing release"; exit 1; }
-          [[ "$(grep -cE '^Signer #[0-9]+ certificate SHA-256 digest: ' <<<"$report")" == 1 ]] || { echo "Expected exactly one signer"; exit 1; }
+          bash release/verify-apk-certificate.sh "$EXPECTED_CERTIFICATE" <<<"$report"
           badging="$("$bt/aapt" dump badging "$apk")"
           grep -F "package: name='org.vanaclient.tgffxi'" <<<"$badging"
           grep -F "versionName='$EXPECTED_VERSION'" <<<"$badging"
