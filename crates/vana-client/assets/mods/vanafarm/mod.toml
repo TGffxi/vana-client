@@ -1,0 +1,8 @@
+name = "VanaFarm"
+version = "0.1.0"
+description = "Optional fixed-area combat assistance for servers permitting automated combat. Start manually; no automatic enable, packet access or changes to combat rules."
+permissions = ["automation"]
+
+[commands.vanafarm]
+help = "Opens VanaFarm or stops the current session."
+args = "[stop]"

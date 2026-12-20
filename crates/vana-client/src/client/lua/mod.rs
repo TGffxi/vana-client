@@ -865,10 +865,38 @@ fn ensure_bundled_vanagear(root: &Path) {
     }
 }
 
+// VanaFarm is optional: install only, never enable or grant automation automatically.
+#[cfg(target_os = "android")]
+fn ensure_bundled_vanafarm(root: &Path) {
+    let dir = root.join("vanafarm");
+    if dir.join("mod.toml").is_file() {
+        return;
+    }
+    const FILES: &[(&str, &str)] = &[
+        ("src/session.lua", include_str!("../../../assets/mods/vanafarm/src/session.lua")),
+        ("init.lua", include_str!("../../../assets/mods/vanafarm/init.lua")),
+        ("mod.toml", include_str!("../../../assets/mods/vanafarm/mod.toml")),
+    ];
+    for &(rel, content) in FILES {
+        let path = dir.join(rel);
+        if let Some(parent) = path.parent()
+            && let Err(e) = std::fs::create_dir_all(parent)
+        {
+            log::warn!("vanafarm mkdir {}: {e}", parent.display());
+            return;
+        }
+        if let Err(e) = std::fs::write(&path, content) {
+            log::warn!("vanafarm write {}: {e}", path.display());
+            return;
+        }
+    }
+}
+
 #[cfg(target_os = "android")]
 pub(in crate::client) fn ensure_android_defaults(cfg: &mut crate::config::Config) {
     ensure_bundled_mobile_ui(&mods_dir());
     ensure_bundled_vanagear(&mods_dir());
+    ensure_bundled_vanafarm(&mods_dir());
     if ensure_touch_controls(&mods_dir(), &data_dir(), cfg) {
         let _ = cfg.save();
     }

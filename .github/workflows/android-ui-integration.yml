@@ -1,16 +1,16 @@
 name: Android UI integration checks
 on:
   push:
-    branches: [android-ui-integration]
+    branches: [android-ui-integration, android-vanafarm]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: android-ui-integration
+  group: android-ui-integration-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   checks:
-    if: github.ref == 'refs/heads/android-ui-integration'
+    if: github.ref == 'refs/heads/android-ui-integration' || github.ref == 'refs/heads/android-vanafarm'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -57,7 +57,7 @@ jobs:
       - name: Selective addon regressions
         run: |
           failed=0
-          for mod in gearshift hotbar completion-log key-commands retail-macros; do
+          for mod in gearshift hotbar completion-log key-commands retail-macros vanafarm; do
             echo "::group::$mod"
             find "crates/vana-client/assets/mods/$mod" -name '*.lua' -print0 | xargs -0 -r -n1 luac5.4 -p || failed=1
             VANA_MOD_TEST="$mod" cargo test -p vana-client --profile ci-test --locked mod_tests -- --nocapture || failed=1
@@ -66,7 +66,7 @@ jobs:
           exit "$failed"
 
   android-package:
-    if: github.ref == 'refs/heads/android-ui-integration'
+    if: github.ref == 'refs/heads/android-ui-integration' || github.ref == 'refs/heads/android-vanafarm'
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:

@@ -1,0 +1,63 @@
+local M=require("src.session")
+local function p(x,z,status,tp,target)
+  return {id=1,zone=20,pos={x=x,z=z},status=status or 0,hp=100,tp=tp or 0,main_job=1,target=target}
+end
+local function e(id,x,z,claim,distance)
+  return {id=id,kind="mob",pos={x=x,z=z},claim=claim or 0,master=0,hpp=100,status=0,targetable=true,distance=distance or 1}
+end
+local function tick(s,me,es,t,ready,blocked) return M.tick(s,me,es,ready~=false,t,blocked) end
+local s=assert(M.start(p(10,20),30,44,0))
+-- Source position is copied, never shifted when moving toward a monster.
+local me=p(10,20)
+local other=assert(M.start(me,30,44,0))
+me.pos.x=99
+assert(other.origin.x==10)
+assert(M.inside(s,{x=40,z=20}) and not M.inside(s,{x=40.01,z=20}))
+local near=e(2,30,20,0,20)
+local outside=e(3,41,20,0,1)
+local a=tick(s,p(10,20),{near,outside},0)
+assert(a.kind=="run" and a.x==30 and s.target==2)
+a=tick(s,p(29,20),{e(2,30,20),outside},1)
+assert(a.kind=="stop")
+a=tick(s,p(29,20),{e(2,30,20),outside},2)
+assert(a.kind=="attack" and a.target==2)
+assert(s.origin.x==10 and s.origin.z==20)
+assert(not tick(s,p(29,20,1,999,2),{e(2,30,20,1)},5))
+assert(not tick(s,p(29,20,1,1000,2),{e(2,30,20,1)},5,false))
+a=tick(s,p(29,20,1,1000,2),{e(2,30,20,1)},5)
+assert(a.kind=="ws" and a.id==44 and a.target==2)
+assert(not tick(s,p(29,20,1,1000,2),{e(2,30,20,1)},5.5))
+-- Target dies, another outside radius is not selected. Return to original origin.
+s.engage_at=nil
+a=tick(s,p(29,20),{outside},9)
+assert(a.kind=="run" and a.x==10 and a.z==20 and s.target==nil)
+a=tick(s,p(10,20),{outside},10)
+assert(a.kind=="stop" and s.state=="Waiting for monsters")
+assert(s.origin.x==10)
+-- New start uses a new origin. Foreign claims and pets are not attackable candidates.
+local fresh=assert(M.start(p(100,100),10,44,0))
+local pet=e(6,101,100); pet.master=9
+assert(not tick(fresh,p(100,100),{e(5,101,100,999),pet},0))
+assert(fresh.target==nil)
+-- Stop at boundary even if the player manually moves, and do not resume.
+local edge=assert(M.start(p(0,0),10,44,0))
+a=tick(edge,p(0,0),{e(7,9,0,0,9)},0)
+assert(a.kind=="run")
+a=tick(edge,p(11,0),{e(7,9,0)},1)
+assert(a.kind=="stop" and not edge.active)
+assert(not tick(edge,p(0,0),{},2))
+-- Stuck movement, wrong target, wrong zone, and pause.
+local stuck=assert(M.start(p(0,0),10,44,0))
+assert(tick(stuck,p(0,0),{e(7,9,0,0,9)},0).kind=="run")
+assert(tick(stuck,p(0,0),{e(7,9,0,0,9)},7).kind=="stop" and not stuck.active)
+local pause=assert(M.start(p(0,0),10,44,0))
+assert(tick(pause,p(0,0),{e(7,9,0,0,9)},0).kind=="run")
+assert(tick(pause,p(0,0),{},1,true,true).kind=="stop")
+assert(pause.active)
+local z=p(0,0); z.zone=21
+tick(pause,z,{},2)
+assert(not pause.active)
+local wrong=assert(M.start(p(0,0),10,44,0))
+wrong.target=7
+tick(wrong,p(0,0,1,1000,8),{},1)
+assert(not wrong.active)
