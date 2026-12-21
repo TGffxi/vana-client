@@ -150,6 +150,10 @@ pub struct Modern {
     lobby_text: std::cell::Cell<f32>,
     /// The windows' background opacity (config `modern_opacity`).
     opacity: std::cell::Cell<f32>,
+    #[cfg(target_os = "android")]
+    ime_bottom: std::cell::Cell<u32>,
+    #[cfg(target_os = "android")]
+    ime_reflow: std::cell::Cell<bool>,
     /// A controller is connected: the cursor's control carries the confirm button's badge (kit.rs `pad_badge`).
     pad: std::cell::Cell<bool>,
     /// The panel a drag has really moved (show): a press alone moves nothing.
@@ -291,6 +295,10 @@ impl Modern {
             dragging: Default::default(),
             lobby_text: Default::default(),
             opacity: std::cell::Cell::new(0.85),
+            #[cfg(target_os = "android")]
+            ime_bottom: Default::default(),
+            #[cfg(target_os = "android")]
+            ime_reflow: Default::default(),
             row_style: std::cell::Cell::new(look.rows),
             border_style: std::cell::Cell::new(look.frame),
             retro: Default::default(),
@@ -455,6 +463,12 @@ impl Modern {
     /// The windows' background opacity from the config (Settings' Panel Opacity).
     pub fn set_opacity(&self, o: f32) {
         self.opacity.set(o.clamp(if cfg!(target_os = "android") { 0.92 } else { 0.1 }, 1.0));
+    }
+
+    #[cfg(target_os = "android")]
+    pub(super) fn keyboard_inset(&self, bottom: u32) {
+        let old = self.ime_bottom.replace(bottom);
+        self.ime_reflow.set(bottom > 0 && bottom.abs_diff(old) >= 4);
     }
 
     /// egui's widgets (scroll bars, the few plain labels) in the theme's colours, set once per theme.
@@ -1866,6 +1880,9 @@ impl<'a> Panels<'a> {
             .constrain(at.is_none() && !exact && held.is_none())
             .show(ctx, |ui| {
                 ui.multiply_opacity(vis);
+                if cfg!(target_os = "android") {
+                    ui.set_clip_rect(ui.clip_rect().intersect(screen));
+                }
                 // An area offers its contents only last frame's size: all the room it has, or a page grown taller (a
                 // scroll area in it) stays clipped at its first height. Measured from its top, one held by its bottom
                 // and folded had only the gap under that to grow by each frame.

@@ -16518,6 +16518,8 @@ impl App {
         if self.cfg.modern_ui {
             let m = self.modern.get_or_insert_with(|| modern::Modern::new(ctx));
             m.follow_config_theme(ctx, &self.cfg.modern_theme, self.game_ui.as_ref());
+            #[cfg(target_os = "android")]
+            m.keyboard_inset(android::ime_bottom());
             let read = m.theme_read();
             if let Some(gu) = self.game_ui.as_mut() {
                 gu.skin_reread(read);
@@ -19537,6 +19539,15 @@ impl App {
     fn frame_input(&mut self, gfx: &mut Gfx, dt: f32) -> egui::RawInput {
         self.window_upkeep(gfx);
         let mut raw = gfx.egui_state.take_egui_input(&gfx.window);
+        #[cfg(target_os = "android")]
+        {
+            // Keep the full rendering surface; only the UI's usable rectangle changes.
+            let ppp = gfx.egui_ctx.pixels_per_point().max(0.01);
+            let mut margin = raw.safe_area_insets.unwrap_or_default().0;
+            let height = gfx.window.inner_size().height as f32 / ppp;
+            margin.bottom = margin.bottom.max((android::ime_bottom() as f32 / ppp).min((height - 48.0).max(0.0)));
+            raw.safe_area_insets = Some(egui::SafeAreaInsets(margin));
+        }
         // egui-winit passes the texture limit in its first input only; lost, egui assumes 2048 and the modern atlases
         // (status_0@2x is 2184 wide) fail its debug check.
         raw.max_texture_side = Some(gfx.gpu.max_texture_2d as usize);

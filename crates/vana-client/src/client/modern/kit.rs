@@ -782,6 +782,10 @@ pub fn field(
 
 #[cfg(target_os = "android")]
 fn text_ime_hint(ui: &Ui, m: &Modern, r: Rect) {
+    if m.ime_reflow.get() {
+        // Only when keyboard occlusion changes; leave ordinary touch scroll alone.
+        ui.scroll_to_rect(r, Some(egui::Align::Center));
+    }
     let visible = r.intersect(ui.clip_rect());
     if !visible.is_positive() {
         return;
