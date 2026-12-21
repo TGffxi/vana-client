@@ -137,6 +137,8 @@ pub struct Modern {
     outlined: std::cell::RefCell<std::collections::HashSet<String>>,
     tab_pick: std::cell::RefCell<HashMap<String, String>>,
     tab_rects: std::cell::RefCell<Vec<(String, String, Rect)>>,
+    // Visible transient lists are touch obstacles, not movable HUD panels.
+    touch_popups: std::cell::RefCell<Vec<Rect>>,
     /// Each mod HUD group's rect this frame ("hud:<mod>:<window>"), outlined by the layout editor.
     hud_groups: std::cell::RefCell<HashMap<String, Rect>>,
     /// When the theme's files were last checked for edits.
@@ -288,6 +290,7 @@ impl Modern {
             outlined: Default::default(),
             tab_pick: Default::default(),
             tab_rects: Default::default(),
+            touch_popups: Default::default(),
             hud_groups: Default::default(),
             theme_checked: std::time::Instant::now(),
             art: Art::load(ctx),
@@ -371,6 +374,7 @@ impl Modern {
         *self.tabs_seen.borrow_mut() = std::mem::take(&mut *self.tabs_now.borrow_mut());
         self.tabs_drawn.borrow_mut().clear();
         self.tab_rects.borrow_mut().clear();
+        self.touch_popups.borrow_mut().clear();
     }
 
     /// Whether a controller is connected (client/gamepad.rs).
@@ -794,6 +798,8 @@ impl Modern {
             this.iter()
                 .filter(|(k, _)| !outlined.contains(*k) && k.as_str() != edit::EDITOR)
                 .map(|(k, r)| (k.clone(), px(r)))
+                .chain(self.touch_popups.borrow().iter().enumerate()
+                    .map(|(i,r)| (format!("touch:dropdown:{i}"), px(r))))
                 .collect(),
             ghosts.iter().map(|(k, r)| (k.clone(), px(r))).collect(),
         );

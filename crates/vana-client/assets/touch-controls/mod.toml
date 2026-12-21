@@ -1,5 +1,5 @@
 name = "Touch Controls"
-version = "2.3.0"
+version = "2.3.1"
 description = "Modern direct-screen Android controls: two sticks, distinct Num0 and Tab targeting, context navigation and chat-safe touch zones."
 permissions = ["input.capture", "ui.native"]
 

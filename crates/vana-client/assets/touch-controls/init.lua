@@ -27,10 +27,14 @@ local function protected_rects()
   local out={}
   local function add(r,name)
     if r and r.x and r.y and r.w and r.h and r.w>0 and r.h>0 then
-      out[#out+1]={name=name or r.name,x=math.floor(r.x),y=math.floor(r.y),w=math.ceil(r.w),h=math.ceil(r.h)}
+      local x,y=math.floor(r.x),math.floor(r.y)
+      out[#out+1]={name=name or r.name,x=x,y=y,w=math.ceil(r.x+r.w)-x,h=math.ceil(r.y+r.h)-y}
     end
   end
-  for _,p in ipairs(ui.native.panels() or {}) do
+  -- The complete visible geometry includes addon windows and their lists.
+  -- Fall back to the original API if this mod runs on an older client.
+  local regions=ui.native.touch_regions and ui.native.touch_regions() or ui.native.panels()
+  for _,p in ipairs(regions or {}) do
     if p.shown then add(p) end
   end
   local chat=ui.native.rect("chat")
@@ -71,14 +75,16 @@ local function draw()
     local r=s.rect or layout[zone]
     if r then
       local id="tc2_"..zone
-      local spec={x=r.x,y=r.y,w=r.w,h=r.h,round=r.r,colour=lite and line or bg,top=true}
+      -- A floating stick belongs to the field, never to the window layer.
+      local top=not s.rect
+      local spec={x=r.x,y=r.y,w=r.w,h=r.h,round=r.r,colour=lite and line or bg,top=top}
       if lite then spec.line=2 end
       draw_rect(id,spec)
       local kr=r.r*0.26
       local kx=r.cx+s.x*r.r*0.70
       local ky=r.cy+s.y*r.r*0.70
-      draw_rect(id.."_knob",{x=kx-kr,y=ky-kr,w=2*kr,h=2*kr,round=kr,colour={208,221,237,190},top=true})
-      draw_text(id.."_label",{x=r.cx,y=r.y+r.h*0.13,text=zone=="move" and "MOVE" or (last_mode=="menu" and "NAV" or "CAM"),align="center",size=math.min(0.9,r.w/(120*ui_scale)),colour={235,242,250,240},shadow=true,top=true})
+      draw_rect(id.."_knob",{x=kx-kr,y=ky-kr,w=2*kr,h=2*kr,round=kr,colour={208,221,237,190},top=top})
+      draw_text(id.."_label",{x=r.cx,y=r.y+r.h*0.13,text=zone=="move" and "MOVE" or (last_mode=="menu" and "NAV" or "CAM"),align="center",size=math.min(0.9,r.w/(120*ui_scale)),colour={235,242,250,240},shadow=true,top=top})
     end
   end
   for _,b in ipairs(layout.buttons) do

@@ -7,6 +7,7 @@ local callbacks,rects,pressed,held={},{},{},{}
 local touch,mouse
 local mode="field"
 local mobile_regions=nil
+local addon_regions={}
 mods={call=function(id,name) assert(id=="mobile-ui" and name=="touch_regions"); if not mobile_regions then error("not loaded") end;return mobile_regions end}
 local obstacles={{name="chat",shown=true,x=0,y=470,w=900,h=250},{name="party",shown=true,x=1050,y=0,w=230,h=210}}
 local chat={shown=true,x=0,y=630,w=900,h=90,room={x=0,y=470,w=900,h=250}}
@@ -14,7 +15,14 @@ settings={get=function(k)return cfg[k]end}
 events={on=function(n,f)callbacks[n]=f end}
 game={player=function()return {name="Test"}end}
 ui={native={
-  panels=function()return obstacles end,rect=function(n)if n=="chat" then return chat end end,
+  panels=function()return obstacles end,
+  touch_regions=function()
+    local all={}
+    for _,r in ipairs(obstacles)do all[#all+1]=r end
+    for _,r in ipairs(addon_regions)do all[#all+1]=r end
+    return all
+  end,
+  rect=function(n)if n=="chat" then return chat end end,
   windows=function()if mode=="menu" then return {"menu"} elseif mode=="prompt" then return {"prompt","magic"} else return {} end end,
   menu_open=function()return mode=="menu" or mode=="prompt"end
 }}
@@ -142,8 +150,27 @@ mobile_regions={{x=lx-5,y=ly-5,w=10,h=10}}
 frame();check_clear();assert(not rects.tc2_move)
 assert(e("end",55,lx,ly));assert(not e("start",56,lx,ly))
 mobile_regions=nil;frame()
+-- Any shown addon, including VanaFarm, owns its exact live touch region,
+-- even when automatically moved without a normal menu being open.
+local ax,ay=free_point(true)
+addon_regions={{name="mod:vanafarm:vanafarm",shown=true,x=ax-8,y=ay-8,w=16,h=16}}
+assert(not e("start",60,ax,ay)) -- before frame/layout refresh
+assert(not e("move",60,ax,ay));assert(not e("end",60,ax,ay))
+frame()
+assert(not e("start",61,ax,ay))
+local px,py=free_point(false)
+addon_regions[#addon_regions+1]={name="touch:dropdown:0",shown=true,x=px-5,y=py-5,w=10,h=10}
+assert(not e("start",62,px,py))
+frame();check_clear()
+addon_regions={};frame()
+assert(e("start",63,ax,ay));frame()
+assert(rects.tc2_cam and rects.tc2_cam.top==false)
+addon_regions={{name="mod:vanafarm:vanafarm",shown=true,x=ax-8,y=ay-8,w=16,h=16}}
+frame();check_clear();assert(not rects.tc2_cam)
+assert(e("end",63,ax,ay));assert(not e("start",64,ax,ay))
+addon_regions={};frame()
 -- Native menu navigation remains fixed, not a full-screen floating capture.
 mode="menu";frame();assert(not rects.tc2_move and rects.tc2_cam)
 mode="typing";frame();check_clear();assert(next(rects)==nil)
 callbacks.logout();check_clear();assert(next(rects)==nil)
-print("Touch Controls 2.3: fixed and floating layout, native macros, target keys, multitouch, menu repeat, chat and cancellation passed")
+print("Touch Controls 2.3.1: fixed and floating layout, native macros, target keys, multitouch, menu repeat, chat and cancellation passed")

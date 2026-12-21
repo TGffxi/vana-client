@@ -329,6 +329,24 @@ pub(super) fn install(lua: &Lua, ui: &Table, mod_id: &str) -> mlua::Result<()> {
             Ok(out)
         })?,
     )?;
+    // Read-only touch geometry, including addon panels and transient dropdowns.
+    // Keep panels()/rect() compatible with the original named-panel API.
+    t.set(
+        "touch_regions",
+        lua.create_function(move |lua, ()| {
+            let info = info(lua);
+            let f = info.borrow();
+            let out = lua.create_table()?;
+            let mut shown: Vec<_> = f.native_rects.iter().filter(|(_, (_, shown))| *shown).collect();
+            shown.sort_by(|a,b| a.0.cmp(b.0));
+            for (name, (r, _)) in shown {
+                if r.iter().all(|v| v.is_finite()) && r[2] > 0.0 && r[3] > 0.0 {
+                    out.push(rect(lua, name, *r, true, f.native_rooms.get(name))?)?;
+                }
+            }
+            Ok(out)
+        })?,
+    )?;
     let me = mod_id.to_string();
     t.set(
         "slot",

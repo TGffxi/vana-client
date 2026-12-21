@@ -935,6 +935,7 @@ pub fn combo_list(
                 });
         });
     let shown = area.response.rect.union(frame.expand(3.0));
+    m.touch_popups.borrow_mut().push(shown.intersect(screen));
     out.away = ctx.input(|i| {
         i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|q| !shown.contains(q) && !field.contains(q))
     });
