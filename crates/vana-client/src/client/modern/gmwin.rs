@@ -43,7 +43,7 @@ pub fn takes_keys(w: &World) -> bool {
 }
 
 #[cfg(target_os = "android")]
-pub(super) fn editing_text(w: &World) -> bool {
+pub(in crate::client) fn editing_text(w: &World) -> bool {
     takes_keys(w) && !w.typing && (w.gm.typing.is_some() || w.gm.find_typing)
 }
 

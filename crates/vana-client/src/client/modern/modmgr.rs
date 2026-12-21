@@ -500,7 +500,7 @@ pub fn takes_keys(w: &World) -> bool {
 
 /// Unlike takes_keys, true only when an actual text edit is active.
 #[cfg(target_os = "android")]
-pub(super) fn editing_text(w: &World) -> bool {
+pub(in crate::client) fn editing_text(w: &World) -> bool {
     takes_keys(w) && w.modmgr.as_ref().is_some_and(|m|
         (m.tab == 1 && m.catalogue_typing)
         || (m.tab == 0 && m.s.m_remove.is_none() && m.listening.is_none()
