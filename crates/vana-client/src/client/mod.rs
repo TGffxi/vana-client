@@ -998,6 +998,54 @@ fn keep_trust_token(cfg: &mut Config, save: bool, server: &str, username: &str, 
     }
 }
 
+/// Fit the login form within the usable viewport. Prefer the area below the title logo, but
+/// never let the logo anchor or the monitor's DPI force the action buttons out of view.
+fn login_form_geometry(
+    sw: f32,
+    sh: f32,
+    base_w: f32,
+    base_h: f32,
+    preferred_scale: f32,
+    bottom: f32,
+) -> (f32, [f32; 4]) {
+    let margin = (sw.min(sh) * 0.025).min(16.0);
+    let bottom = bottom.min(sh) - margin;
+    let f = preferred_scale.min((sw - 2.0 * margin) / base_w).min((bottom - margin) / base_h).min(0.4 * sh / base_h);
+    let (ww, wh) = (base_w * f, base_h * f);
+    let wx = ((sw - ww) / 2.0).round();
+    let wy = (sh * 0.65 - wh / 2.0).max(sh * 0.52).min(bottom - wh).max(margin).floor();
+    (f, [wx, wy, ww, wh])
+}
+
+#[cfg(test)]
+mod login_viewport_tests {
+    use super::login_form_geometry;
+
+    #[test]
+    fn login_form_fits_short_and_high_dpi_viewports() {
+        for (sw, sh) in
+            [(640.0, 288.0), (854.0, 480.0), (1280.0, 720.0), (1536.0, 691.0), (1920.0, 1080.0), (480.0, 640.0)]
+        {
+            for fields in [5, 6] {
+                for dpi in [1.0, 1.5, 2.0, 3.0] {
+                    let bottom = sh * 0.85;
+                    let h = 52.0 + (fields + 1) as f32 * 20.0;
+                    let (f, [x, y, w, h]) = login_form_geometry(sw, sh, 520.0, h, dpi * 1.5, bottom);
+                    assert!(f > 0.0);
+                    assert!(x >= 0.0 && y >= 0.0 && x + w <= sw && y + h <= bottom);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn login_form_keeps_logo_anchor_when_space_allows() {
+        let (f, [_, y, _, _]) = login_form_geometry(1920.0, 1080.0, 520.0, 192.0, 1.0, 950.0);
+        assert_eq!(f, 1.0);
+        assert!(y >= 0.52 * 1080.0);
+    }
+}
+
 /// The credentials window over the title art (ours: retail logged in through PlayOnline). Focus 0..n-1 are the
 /// fields, n Remember password, n+1..n+3 Log in / Create account / Exit, n+4 Two-factor (client/twofa.rs; not for
 /// PlayOnline, where Create account is off too), n+5 Update (only with `update`: something is out of date; here
@@ -1050,9 +1098,6 @@ fn login_window(
     // Rows 22 px apart, 20 with more than four fields so the form stays between the logo and the copyright line.
     let pitch = if n > 4 { 20.0 } else { 22.0 };
     let base_h = 52.0 + (n + 1) as f32 * pitch;
-    // The modern layer's form is half again as large (its text sized to the fields), times the monitor's scale, up to
-    // what fits.
-    let f = if modern.is_some() { (1.5 * monitor_scale).min(0.4 * sh / base_h).max(1.5) } else { 1.0 };
     const CAPTION: &str = "Remember password";
     const TRUST: &str = "Trust this computer";
     const UPD: &str = "Update";
@@ -1062,13 +1107,14 @@ fn login_window(
     let code_w = lu.text_width("00000000").max(lu.text_width(fields[n - 1].hint)) + 12.0;
     let upd_w = (lu.label_width(UPD) + 14.0).max(88.0);
     // Room for Update beside the box whether it shows or not, so nothing moves when it appears.
-    let (ww, wh) = (
-        380.0f32.max(148.0 + check_w + 8.0 + upd_w + 16.0).max(148.0 + code_w + 16.0 + trust_w + 16.0) * f,
-        base_h * f,
-    );
-    // Centred between the title logo's foot (about half the height) and the copyright line (about 0.8); a larger
-    // form stays below the logo's "ONLINE" line.
-    let (wx, wy) = (((sw - ww) / 2.0).round(), (sh * 0.65 - wh / 2.0).max(sh * 0.52).round());
+    let base_w = 380.0f32.max(148.0 + check_w + 8.0 + upd_w + 16.0).max(148.0 + code_w + 16.0 + trust_w + 16.0);
+    // Keep the entire form above the help strip and version text, even on a short, high-DPI viewport.
+    // The same layout drives drawing and pointer hit testing in both UI modes.
+    let bottom = lu.help_rects(sw, sh).map_or(sh * 0.88, |(strip, (_, version_y))| {
+        [strip[1], version_y].into_iter().filter(|&y| y > sh * 0.25 && y <= sh).fold(sh * 0.95, f32::min)
+    });
+    let preferred_scale = if modern.is_some() { 1.5 * monitor_scale } else { 1.0 };
+    let (f, [wx, wy, ww, wh]) = login_form_geometry(sw, sh, base_w, base_h, preferred_scale, bottom);
     let row = |i: usize| wy + 14.0 * f + i as f32 * pitch * f;
     let field_rect = |i: usize| {
         let w = if trusting && i == n - 1 { code_w * f } else { ww - 164.0 * f };
