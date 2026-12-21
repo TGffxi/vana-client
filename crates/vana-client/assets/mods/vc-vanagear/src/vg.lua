@@ -62,7 +62,7 @@ local function status(ctx)
   else
     say("No sets built yet.")
   end
-  say(run.active() and "Wearing the built sets." or "Showing the built sets; Wear These Sets is off in the window.")
+  say(run.active() and "All built sets active automatically." or "Built-set swapping disabled in Gear Swapping / Set Builder.")
   local f = ctx.file()
   if f then say("Gear file: " .. f) end
   say("Trust gear: /vt or /vanatrust (vc-vanatrust mod).")

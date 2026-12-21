@@ -408,8 +408,8 @@ local function player_elements(list, groups, plan_by)
   end
   local list_hint = (#list == 0 and run.H.engine()) and "Preparing your set list…" or nil
   local out = {
-    page({ type = "choice", id = "active", label = "Wear These Sets", items = { "Off", "On" }, at = run.active() and 2 or 1,
-      tip = "On: wears these sets around your actions and between them. Off: they are only shown." }),
+    page({ type = "text", id = "active", text = run.active() and "Status: Wear These Sets (automatic)" or "Status: disabled in Gear Swapping / Set Builder",
+      tip = "All built sets are used automatically for their respective actions and statuses when the two mod settings are enabled." }),
     page({ type = "buttons", id = "set_group", label = "Category", items = {
       #groups > 0 and g and ("%s (%d/%d)"):format(g.label, view.group, #groups) or "-" },
       tip = "Broad group: click for the scrollable list (status, melee, casting, spells, weapon skills, …)." }),
@@ -596,9 +596,6 @@ function M.install()
     local redraw = function() M.redraw() end
     if e.kind == "set" and e.id == "tabs" then
       view.tab = e.index
-      redraw()
-    elseif e.kind == "set" and e.id == "active" then
-      run.set_active(e.index == 2)
       redraw()
     elseif e.kind == "press" and e.id == "set_group" then
       local list, groups = ctx()

@@ -1,4 +1,4 @@
--- LuAshitacast profile per job if present; otherwise the set builder wears sets around outgoing actions.
+-- Enabled Set Builder owns gear swapping; otherwise a LuAshitacast profile may own it.
 
 local core = require("src.core")
 local lac = require("src.lac")
@@ -49,10 +49,11 @@ local function file_loaded()
 end
 
 local job_now
+local bags_scanned = false
 
 local function load_for_job()
   lac.unload()
-  if not settings.get("on") then return end
+  if settings.get("on")==false or builder.H.on() then return end
   local f = lac.find()
   if f then lac.load(f) end
 end
@@ -66,6 +67,8 @@ local started = false
 local function start()
   started = true
   job_now = main_job()
+  bags_scanned = false
+  builder.bump_wear()
   load_for_job()
 end
 
@@ -87,6 +90,8 @@ end)
 events.on("job_change", function(main)
   if main ~= job_now and main ~= 0 then
     started, job_now = true, main
+    bags_scanned = false
+    builder.bump_wear()
     load_for_job()
   end
 end)
@@ -96,17 +101,17 @@ events.on("frame", function()
   if not started and main_job() and main_job() ~= 0 then start() end
 end)
 
-local bags_scanned = false
 local function maybe_scan_bags()
-  if not started or bags_scanned or not settings.get("on") then return end
+  if not started or bags_scanned or not builder.H.on() then return end
   bags_scanned = true
   player_sets_key, player_sets_cache = nil, nil
   builder.refresh_bags()
+  if not builder.state.owned_sig or builder.state.owned_sig=="" then bags_scanned=false end
 end
 
 timer.every(0.4, function()
   builder.refresh_light()
-  if started and not bags_scanned and settings.get("on") then
+  if started and not bags_scanned and builder.H.on() then
     timer.after(0, maybe_scan_bags)
   end
   core.retry()

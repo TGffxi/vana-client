@@ -50,7 +50,7 @@ M.H = {
   engine = function() return settings.get("engine") ~= false end,
   cap_setting = function() return settings.get("cap") end,
   ws_line = function() return settings.get("ws_line") ~= false end,
-  -- Gear Swapping and Set Builder on: the sets are built (worn only with the window's switch on too).
+  -- Gear Swapping and Set Builder are the only switches for built sets.
   on = function() return settings.get("on") ~= false and settings.get("builder") ~= false end,
 }
 
@@ -94,9 +94,11 @@ end
 
 function M.modes() return saved().modes end
 
--- The player turned the builder's swapping on (the window's switch), per character.
-function M.active() return saved().active == true end
-function M.set_active(on) saved().active = on or nil end
+-- Built sets are always the active source when the user has enabled both
+-- Gear Swapping and Set Builder. Ignore obsolete per-character active flags.
+function M.active() return M.H.on() end
+-- Compatibility for old callers; never create a second activation gate.
+function M.set_active(_) M.bump_wear() end
 
 
 local function gear_cache_key()
@@ -118,6 +120,7 @@ local function try_load_cache()
   state.fresh = {}
   for name in pairs(state.built) do state.fresh[name] = true end
   state.cache_key = gear_cache_key()
+  M.bump_wear()
   state.queue, state.queue_fill = {}, false
   if M.H.engine() then
     for _, name in ipairs({ "Movement", "Movement_Twilight", "Movement_Night" }) do
@@ -196,6 +199,7 @@ local function finish_build_if_done()
   if n < t.total and (#state.queue > 0 or state.queue_fill or state.build_all) then return end
   t.active = false
   persist_cache()
+  M.bump_wear()
   if not t.announced then
     t.announced = true
     if n >= t.total then
@@ -464,7 +468,7 @@ function M.refresh_light()
   local sub_changed = sub ~= (state.sub or 0)
   local level_changed = p.main_level ~= state.level or sub_changed
   if not job_changed and not level_changed then return end
-  if job_changed or level_changed then reset_candidates() end
+  if job_changed or level_changed then reset_candidates(); M.bump_wear() end
   state.job, state.level, state.sub = job, p.main_level, sub
   if job_changed or sub_changed then
     state.built, state.built_job, state.cache_key = {}, state.job, nil
@@ -914,10 +918,10 @@ local function staging_on(modes)
   return modes.stage ~= false
 end
 
--- Wearing the sets: the settings, and the player turned it on in the window (nothing moves after an update until
--- they do).
+-- The enabled builder owns all set routes, not only the current status set.
 function M.loaded()
-  return M.H.on() and M.active() and state.job ~= nil and state.ready
+  return M.active() and state.job ~= nil and state.ready and state.cands_ready
+    and state.owned_sig ~= nil and state.built_job == state.job
 end
 
 -- The sets an action wears: {precast, midcast} names, and its element / weapon skill.
@@ -1196,6 +1200,7 @@ function M.tick()
   if not M.loaded() or clock() < busy_until then return end
   if #state.queue > 0 or state.queue_fill or state.build_all or state.current_build then return end
   local name = M.default_set()
+  if not name then return end
   -- Not while it is being built: half a set would be worn, then the whole one.
   if not state.built[name] then
     M.want_first(name)

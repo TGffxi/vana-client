@@ -126,11 +126,14 @@ M.note_action(b,{actor=1,category=3,param=44,targets={{id=7,results={{miss=1,pro
 assert(not b.burst)
 M.note_action(b,{actor=1,category=3,param=44,targets={{id=7,results={{miss=0,proc={kind=6}}}}}},2.4)
 assert(b.burst and b.burst.chain==11 and b.ws_tries==0)
-a=bt(3,function()return true end,function(chain,left)
-  assert(chain==11 and left>5); return {id=321,name="Katon: San"}
+assert(not bt(3,function()return true end,function()error("early burst")end))
+assert(b.burst and b.state:find("Magic Burst in"))
+a=bt(6.5,function()return true end,function(chain,left)
+  assert(chain==11 and left>4); return {id=321,name="Katon: San"}
 end)
 assert(a.kind=="mb" and a.target==7 and a.id==321 and a.chain==11 and a.until_at==2.4+8.5 and a.heading==nil and not b.burst)
-assert(not bt(3.2,function()return true end,function()error("duplicate burst")end))
+local follow=bt(6.75,function()return true end,function()error("duplicate burst")end)
+assert(not follow or follow.kind~="mb")
 print("VanaFarm session checks passed")
 
 -- The next skillchain uses another valid San when the first is cooling down.
@@ -145,10 +148,12 @@ local function tick_mb(t)
   return M.tick(repeat_sc,p(0,0,1,1000,7),{enemy},true,t,false,nil,function()return true end,
     function(c,left)return choose.choose(c,left,available,function()return true end,cds)end)
 end
-light(1); assert(tick_mb(1.25).id==1)
-cds[1]=30; light(5); assert(tick_mb(5.25).id==3)
-cds[3]=1; light(10); assert(not tick_mb(10.25) and repeat_sc.state:find("recast"))
-cds[3]=0; assert(tick_mb(11.25).id==3)
+light(1); assert(not tick_mb(4.99)); assert(tick_mb(5).id==1)
+cds[1]=30; light(6); assert(not tick_mb(9.99)); assert(tick_mb(10).id==3)
+cds[3]=1; light(11); assert(not tick_mb(15) and repeat_sc.state:find("recast"))
+cds[3]=0; assert(tick_mb(16).id==3)
+light(20); assert(not tick_mb(23.99)); local late=tick_mb(28.6)
+assert(not late or late.kind~="mb")
 
 -- Facing is a separate update before a WS, not a simultaneous native turn.
 local prepare=assert(M.start(p(0,0),20,44,0));prepare.target=7
@@ -170,5 +175,6 @@ local function mbtick(t)
 end
 assert(mbtick(1.25).kind=="turn" and bm.burst)
 pm2.heading=0
-local ma=mbtick(1.5)
+assert(not mbtick(4.99))
+local ma=mbtick(5)
 assert(ma.kind=="mb" and ma.heading==nil and not bm.burst)

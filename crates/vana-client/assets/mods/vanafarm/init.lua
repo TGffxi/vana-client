@@ -98,7 +98,7 @@ local function dispatch(a)
       if not line then
         -- A recast/readiness change can still leave time for an alternative San.
         if (why=="recast changed" or why=="action pending") and clock()<a.until_at then
-          current.burst={target=a.target,chain=a.chain,until_at=a.until_at}
+          current.burst={target=a.target,chain=a.chain,not_before=a.not_before,until_at=a.until_at}
         end
         status="MB deferred: "..why
         return

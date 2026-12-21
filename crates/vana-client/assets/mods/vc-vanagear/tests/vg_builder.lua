@@ -96,7 +96,14 @@ local function worn_slots()
   end
   return s
 end
-run.set_active(true)
+assert(run.active() and run.loaded(), "built sets active without a second switch")
+storage.character.builder.active=false -- obsolete saved flag from an earlier release
+assert(run.active() and run.loaded(), "legacy off flag cannot disable enabled gear swapping")
+local master=run.H.on
+run.H.on=function()return false end
+assert(not run.active() and not run.loaded())
+run.H.on=master
+assert(run.active() and run.loaded())
 modes.idle = "regen"
 sent, core.sent, core.mine = {}, {}, {}
 run.tick()

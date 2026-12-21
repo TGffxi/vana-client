@@ -853,16 +853,20 @@ fn ensure_bundled_vanagear(root: &Path) {
     // against its exact previous Git blob identity (or the new bytes after an interrupted
     // update). Never overwrite edited files, profiles, settings, built-set data or other mods.
     if dir.join("mod.toml").is_file() {
-        const OLD: &[(&str, &str)] = &[
-        ("data/latents.lua", "a9a7fb8436cdcb32acf1baba931fb1fd008de0d9"),
-        ("src/vg/roles.lua", "fa48daa909ee50a3ea3c7f376076c8460717b8a8"),
-        ("src/vg/plan.lua", "eace496f6db0248d53b76713047d982c6e02d3b8"),
-        ("src/vg/score.lua", "5ca9264385ccd14fe4f82c241d276fb810a35419"),
-        ("src/vg/player.lua", "2886e132db9b2ff9336756c4caea03a177228ca6"),
-        ("src/build/run.lua", "9cd9ef36474cd031480a1aad8fa7e535930b3099"),
-        ("src/build/cache.lua", "fae657a6363e4789a3e2cc896cfaa5407bf14a5c"),
-        ("src/build/window.lua", "bbca5caa286eb79f67ba7524139ffcb3ec45a3a2"),
-        ("mod.toml", "e9cf715d3fafc8c6096fea6623c56791d551ef90"),
+        const OLD: &[(&str, &[&str])] = &[
+        ("data/latents.lua", &["a9a7fb8436cdcb32acf1baba931fb1fd008de0d9"]),
+        ("src/vg/roles.lua", &["fa48daa909ee50a3ea3c7f376076c8460717b8a8"]),
+        ("src/vg/plan.lua", &["eace496f6db0248d53b76713047d982c6e02d3b8"]),
+        ("src/vg/score.lua", &["5ca9264385ccd14fe4f82c241d276fb810a35419"]),
+        ("src/vg/player.lua", &["2886e132db9b2ff9336756c4caea03a177228ca6"]),
+        ("src/build/run.lua", &["9cd9ef36474cd031480a1aad8fa7e535930b3099", "05a4893ae5db97fede6393ee1c770152c961bd36"]),
+        ("src/build/cache.lua", &["fae657a6363e4789a3e2cc896cfaa5407bf14a5c"]),
+        ("src/build/window.lua", &["bbca5caa286eb79f67ba7524139ffcb3ec45a3a2", "d1b84a472993353f9a750c7e91eb3749ec360547"]),
+        ("mod.toml", &["e9cf715d3fafc8c6096fea6623c56791d551ef90", "fa4541c78c86dcd561c47f0c64ab9588c3b40871"]),
+        ("src/vg.lua", &["6eba9462e18402d614fc7d7c62a9905cdf1c213f"]),
+        ("init.lua", &["3954c2ee9de53600c8e3c01a76fec9f5ff02421c"]),
+        ("tests/vg_builder.lua", &["70b54d247e3828d356ee18b2459e052ec24db11d"]),
+        ("tests/builder_sets.lua", &["152023f9d175aff5f47366300fe879d58b7fccb3"]),
         ];
         let blob = |bytes: &[u8]| {
             let mut ctx = ring::digest::Context::new(&ring::digest::SHA1_FOR_LEGACY_USE_ONLY);
@@ -876,7 +880,7 @@ fn ensure_bundled_vanagear(root: &Path) {
             let path = dir.join(rel);
             let Ok(existing) = std::fs::read(&path) else { return };
             if existing.as_slice() == *new { continue; }
-            if blob(&existing) != prior {
+            if !prior.contains(&blob(&existing).as_str()) {
                 log::info!("vc-vanagear: custom or different version of {rel}; leaving installation unchanged");
                 return;
             }
@@ -913,12 +917,12 @@ fn ensure_bundled_vanagear(root: &Path) {
 fn ensure_bundled_vanafarm(root: &Path) {
     let dir = root.join("vanafarm");
     const FILES: &[(&str, &str, &[&str])] = &[
-        ("src/session.lua", include_str!("../../../assets/mods/vanafarm/src/session.lua"), &["ddc0e8e73ab1a0df64814281be865542ea035395", "185d4adb7fbe908369f97dd64cb3b546a9b7bdf9", "7ef8cb543366996864ed43a8818d1119120a7f3f", "410b90953ebf955bfd308a4f0a279a3502e4f6b3", "0a023d107ac55eb31489139dde11228c56f6b856"]),
+        ("src/session.lua", include_str!("../../../assets/mods/vanafarm/src/session.lua"), &["ddc0e8e73ab1a0df64814281be865542ea035395", "185d4adb7fbe908369f97dd64cb3b546a9b7bdf9", "7ef8cb543366996864ed43a8818d1119120a7f3f", "410b90953ebf955bfd308a4f0a279a3502e4f6b3", "0a023d107ac55eb31489139dde11228c56f6b856", "ee687ebc4df6cce12d1bee09679f9822bd32a601"]),
         ("src/navigation.lua", include_str!("../../../assets/mods/vanafarm/src/navigation.lua"), &["30757e3ff20371d5b20243371646b9a0778d2a22"]),
         ("src/burst.lua", include_str!("../../../assets/mods/vanafarm/src/burst.lua"), &["2fab5554429d1503ada9a55ebbcfb143193d9f3e", "b42e72bb79074975725442f3d8abf4f03eb92cdc", "b42e72bb79074975725442f3d8abf4f03eb92cdc"]),
         ("src/weapon.lua", include_str!("../../../assets/mods/vanafarm/src/weapon.lua"), &[]),
-        ("init.lua", include_str!("../../../assets/mods/vanafarm/init.lua"), &["d095f5c792d00b67b1955644160c8d5d2a7e70ef", "48b04a90cfab8723f5e4a0329f8152eb752ed927", "8f936266dcaa61d35119339f2895ad1649ad546d", "0c708a358b611e246bd17dfe89b02f2066b72f3b"]),
-        ("mod.toml", include_str!("../../../assets/mods/vanafarm/mod.toml"), &["5ccd7d141c5c7d45f605dc77e3113b8b0397ce3f", "54986322141ef0d90b925af0ec4741bb2ae6fc28", "8d4e228f1b02c5575a64fc1f1551bdc2ba813add", "1ea98f149587cff12f0ebbf5da5b4b2835f6e3b8"]),
+        ("init.lua", include_str!("../../../assets/mods/vanafarm/init.lua"), &["d095f5c792d00b67b1955644160c8d5d2a7e70ef", "48b04a90cfab8723f5e4a0329f8152eb752ed927", "8f936266dcaa61d35119339f2895ad1649ad546d", "0c708a358b611e246bd17dfe89b02f2066b72f3b", "6528badf92dbc7a5c24a087e5e95111c60ebc7d0"]),
+        ("mod.toml", include_str!("../../../assets/mods/vanafarm/mod.toml"), &["5ccd7d141c5c7d45f605dc77e3113b8b0397ce3f", "54986322141ef0d90b925af0ec4741bb2ae6fc28", "8d4e228f1b02c5575a64fc1f1551bdc2ba813add", "1ea98f149587cff12f0ebbf5da5b4b2835f6e3b8", "a304848b49fcbc4a4bf3ae298d13f7f9cf212a71"]),
     ];
     // Preflight every owned file. Do not overwrite locally edited add-on code.
     let mut updates = Vec::new();
@@ -963,7 +967,7 @@ mod vanafarm_bundle_tests {
         let _ = std::fs::remove_dir_all(&root);
         ensure_bundled_vanafarm(&root);
         let dir = root.join("vanafarm");
-        assert_eq!(manifest::read(&dir).unwrap().version,"0.1.5");
+        assert_eq!(manifest::read(&dir).unwrap().version,"0.1.6");
         assert!(dir.join("src/burst.lua").is_file());
         std::fs::write(dir.join("init.lua"),"-- user custom").unwrap();
         ensure_bundled_vanafarm(&root);

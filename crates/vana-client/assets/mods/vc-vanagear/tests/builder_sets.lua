@@ -77,7 +77,7 @@ local function cast()
 end
 -- The window's switch off: nothing is worn.
 assert(run.action(cast()) == nil and #sent == 0, "worn with the switch off")
-run.set_active(true)
+assert(run.active() and run.loaded(), "all built routes automatically enabled")
 -- The cast on Lightsday: Fast Hat (bag index 1) before it, Healer Hat (index 2) after it, and the light obi
 -- (index 6) for Cure on the light day.
 assert(run.action(cast()) == false)

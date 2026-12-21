@@ -1,6 +1,7 @@
 -- Pure session state. The origin belongs to a session, never to a target or a movement update.
 local M = {}
 local burst=require("src.burst")
+local MB_DELAY=4.0
 
 -- Record only confirmed action results from our own character on the current mob.
 function M.note_action(s,a,now)
@@ -15,7 +16,7 @@ function M.note_action(s,a,now)
       if chain and not (s.last_burst_target==t.id and s.last_burst_chain==chain
         and now-(s.last_burst_at or -math.huge)<0.5) then
         s.last_burst_at,s.last_burst_target,s.last_burst_chain=now,t.id,chain
-        s.burst={target=t.id,chain=chain,until_at=now+8.5}
+        s.burst={target=t.id,chain=chain,not_before=now+MB_DELAY,until_at=now+8.5}
       end
       return
     end
@@ -178,6 +179,15 @@ function M.tick(s,p,entities,ready,now,blocked,plan,ws_ready,choose_burst)
     if b then
       if b.target~=s.target or now>=b.until_at then
         s.burst=nil
+      elseif now<(b.not_before or 0) then
+        -- The server confirms a chain before its visible animation ends.
+        -- Reserve this window; don't fire another WS during the delay.
+        s.state=("Magic Burst in %.1fs"):format(b.not_before-now)
+        if needs_turn(p,face) and now>=s.turn_due then
+          s.turn_due=now+0.25
+          return {kind="turn",heading=face}
+        end
+        return
       elseif choose_burst then
         local sp,reason,wait=choose_burst(b.chain,b.until_at-now)
         if sp then
@@ -188,7 +198,7 @@ function M.tick(s,p,entities,ready,now,blocked,plan,ws_ready,choose_burst)
           end
           s.burst=nil
           s.state="Magic Burst: "..sp.name
-          return {kind="mb",id=sp.id,target=s.target,chain=b.chain,until_at=b.until_at}
+          return {kind="mb",id=sp.id,target=s.target,chain=b.chain,not_before=b.not_before,until_at=b.until_at}
         elseif reason=="cooldown" and wait then
           -- A compatible spell can still finish inside the confirmed burst window.
           -- Re-evaluate every tick, including all alternative elements.
