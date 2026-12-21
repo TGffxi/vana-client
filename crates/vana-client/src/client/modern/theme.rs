@@ -216,19 +216,6 @@ pub struct Theme {
     /// pressed (`Theme::control`).
     pub rows: f32,
     pub target: f32,
-    /// Mobile minimums survive legacy themes and mod metrics. Larger user sizes stay.
-    pub(super) fn mobile_readability(&mut self) -> bool {
-        if !cfg!(target_os = "android") { return false; }
-        let old = (self.ui, self.title, self.small, self.rows, self.target, self.pad);
-        self.ui = self.ui.max(20.0);
-        self.title = self.title.max(23.0);
-        self.small = self.small.max(18.0);
-        self.rows = self.rows.max(1.35);
-        self.target = self.target.max(44.0);
-        self.pad = self.pad.min(0.85);
-        old != (self.ui, self.title, self.small, self.rows, self.target, self.pad)
-    }
-
     /// Whether a finger is what points now (`Theme::touch`).
     finger: std::cell::Cell<bool>,
     /// The theme's own sizes (`SIZES` order), under the mods' (ui.skin.metric).
@@ -450,6 +437,19 @@ impl Theme {
                 _ => self.target = v,
             }
         }
+    }
+
+    /// Mobile minimums survive legacy themes and mod metrics. Larger user sizes stay.
+    pub(super) fn mobile_readability(&mut self) -> bool {
+        if !cfg!(target_os = "android") { return false; }
+        let old = (self.ui, self.title, self.small, self.rows, self.target, self.pad);
+        self.ui = self.ui.max(20.0);
+        self.title = self.title.max(23.0);
+        self.small = self.small.max(18.0);
+        self.rows = self.rows.max(1.35);
+        self.target = self.target.max(44.0);
+        self.pad = self.pad.min(0.85);
+        old != (self.ui, self.title, self.small, self.rows, self.target, self.pad)
     }
 
     /// Whether a finger is what points now, as the client last saw (modern/mod.rs `ui`): a touch, and not a mouse
