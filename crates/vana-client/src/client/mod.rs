@@ -1380,9 +1380,21 @@ fn login_window(
         let r = field_rect(i);
         [r[0] + r[2] - 16.0 * f, r[1], 16.0 * f, r[3]]
     };
+    #[cfg(target_os = "android")]
+    let list_counts: Vec<usize> = fields.iter().map(|field| field.options.len().min(COMBO_ROWS)).collect();
     let list_row = |i: usize, k: usize| {
         let r = field_rect(i);
-        [r[0], r[1] + r[3] + k as f32 * 18.0 * f, r[2], 18.0 * f]
+        let row_h = 18.0 * f;
+        let y = r[1] + r[3];
+        #[cfg(target_os = "android")]
+        let y = {
+            let full = list_counts[i] as f32 * row_h;
+            let safe = bottom.min(usable_bottom);
+            let above = r[1] - full;
+            let start = if y + full > safe && above >= 0.0 { above } else { y };
+            start.min((safe - full).max(0.0)).max(0.0)
+        };
+        [r[0], y + k as f32 * row_h, r[2], row_h]
     };
     if combo.is_some_and(|(i, _)| i >= n || fields[i].options.is_empty()) {
         *combo = None;

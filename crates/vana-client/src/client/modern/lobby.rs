@@ -1076,10 +1076,12 @@ fn list_panel(p: &mut Panels, gu: &GameUi, v: &View, out: &mut Pointer) {
     let screen = p.ctx.content_rect();
     let title = if v.deleting { gu.lobby_msg(8, 0x6a, "Delete Character") } else { "Select Character".to_string() };
     let title = title.lines().next().unwrap_or_default().to_string();
-    let (gap, width) = (screen.width() * 0.0121, W + 44.0);
+    let gap = screen.width() * 0.0121;
+    let narrow = cfg!(target_os = "android") && screen.width() < W + 44.0 + 340.0 + 4.0 * gap;
+    let width = if cfg!(target_os = "android") { (W + 44.0).min((screen.width() - 2.0 * gap).max(1.0)) } else { W + 44.0 };
     let bottom = screen.max.y - screen.height() * 0.05;
     // The counts, top right.
-    if !v.counts.is_empty() {
+    if !v.counts.is_empty() && !narrow {
         let at = pos2(screen.max.x - gap - 360.0, screen.min.y + screen.height() * 0.04);
         p.panel_at("select counts", None, 360.0, at, |ui| {
             for c in &v.counts {
@@ -1088,7 +1090,7 @@ fn list_panel(p: &mut Panels, gu: &GameUi, v: &View, out: &mut Pointer) {
         });
     }
     // The cursor's details, bottom left.
-    if let Some(r) = v.rows.get(v.cursor) {
+    if !narrow && let Some(r) = v.rows.get(v.cursor) {
         let at = from_bottom(m, "select details", 340.0, pos2(screen.min.x + gap, bottom), false);
         p.panel_at("select details", None, 340.0, at, |ui| {
             ui.label(
@@ -1108,7 +1110,9 @@ fn list_panel(p: &mut Panels, gu: &GameUi, v: &View, out: &mut Pointer) {
             }
         });
     }
-    let at = from_bottom(m, "select", width, pos2(screen.max.x - gap, bottom), true);
+    let corner = pos2(screen.max.x - gap, bottom);
+    let mut at = from_bottom(m, "select", width, corner, true);
+    if cfg!(target_os = "android") { at.y = at.y.max(screen.min.y + gap); }
     p.panel_at(
         "select",
         Some(Title { icon: Some("icons/party"), text: &title, note: None, name: false }),
@@ -1116,7 +1120,7 @@ fn list_panel(p: &mut Panels, gu: &GameUi, v: &View, out: &mut Pointer) {
         at,
         |ui| {
             let focused = v.list_focus;
-            let tall = screen.height() * 0.55;
+            let tall = screen.height() * if narrow { 0.37 } else { 0.48 };
             egui::ScrollArea::vertical().id_salt("select rows").max_height(tall).auto_shrink([false, true]).show(
                 ui,
                 |ui| {
@@ -1133,6 +1137,23 @@ fn list_panel(p: &mut Panels, gu: &GameUi, v: &View, out: &mut Pointer) {
                     }
                 },
             );
+            // On narrow phones the details and counts share a compact expandable page,
+            // instead of occupying a second window on top of the character list.
+            if narrow {
+                ui.collapsing("Character details", |ui| {
+                    egui::ScrollArea::vertical().id_salt("select compact details")
+                        .max_height(screen.height() * 0.20).show(ui, |ui| {
+                            for c in &v.counts {
+                                ui.label(egui::RichText::new(c).size(m.theme.small).color(m.theme.color("muted")));
+                            }
+                            if let Some(r) = v.rows.get(v.cursor) {
+                                for (label, value) in v.labels.iter().zip(&r.info) {
+                                    ui.label(egui::RichText::new(format!("{label}: {value}")).size(m.theme.ui));
+                                }
+                            }
+                        });
+                });
+            }
             // The Settings button, a stop under the list for the keys; lit while its options are open.
             if !v.deleting {
                 ui.add_space(6.0);
