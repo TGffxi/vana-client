@@ -1873,7 +1873,7 @@ impl<'a> Panels<'a> {
         // measured panel shrinks to the screen. Never drag the whole panel on a list swipe.
         let (mobile_menu, menu_body) = mobile_combat_scroll_policy(cfg!(target_os = "android"), self.editing, id);
         let mobile_scroll = cfg!(target_os = "android") && !self.editing && !auto && !o.inert
-            && id != "list" && (menu_body || o.mobile_scroll
+            && (!mobile_menu || menu_body) && (menu_body || o.mobile_scroll
                 || (self.focus == Some(id) && o.height.is_none() && !o.resizable
                     && (h > screen.height() * 0.82 || room.x > screen.width())));
         let mut pos = at.unwrap_or_else(|| self.resolve(key, &place, h));

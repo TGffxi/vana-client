@@ -86,7 +86,21 @@ fi
 
 echo "Packaging APK ($VARIANT)..."
 cd "$ROOT/android"
-"$GRADLE" "${GRADLE_ARGS[@]}" "$GRADLE_TASK"
+# Maven occasionally rate-limits shared CI runners. Retry only transient HTTP
+# failures, keeping the exact repository and dependency/signing configuration.
+gradle_log="$(mktemp "$TMPDIR/gradle-package.XXXXXX")"
+for attempt in 1 2 3; do
+  if "$GRADLE" "${GRADLE_ARGS[@]}" "$GRADLE_TASK" 2>&1 | tee "$gradle_log"; then
+    rm -f "$gradle_log"
+    break
+  fi
+  if [[ "$attempt" == 3 ]] || ! grep -Eq 'status code (429|502|503|504)|Too Many Requests' "$gradle_log"; then
+    rm -f "$gradle_log"
+    exit 1
+  fi
+  echo "Transient dependency download failure; backing off before retry $((attempt+1))/3."
+  sleep "$((attempt*30))"
+done
 
 mkdir -p "$ROOT/target/assets"
 APK="$ROOT/target/assets/vana-client-android-aarch64.apk"

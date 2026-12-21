@@ -544,6 +544,7 @@ fn list(p: &mut Panels, w: &mut World) {
             };
             ui.label(egui::RichText::new(empty).size(m.theme.ui).color(m.theme.color("muted")));
         }
+        let mut desktop_track = Rect::NOTHING;
         if mobile {
             // One real egui scroll area, absolute row identity, no concurrent
             // retail wheel paging. Reserve room for the action's cost and hints.
@@ -608,6 +609,7 @@ fn list(p: &mut Panels, w: &mut World) {
                 pos2(ui.max_rect().max.x + 14.0, ui.cursor().min.y),
             );
             kit::bar(ui.painter(), m, track, win.rows.len(), VISIBLE, win.scroll);
+            desktop_track = track;
         }
         // The cost box for the cursor's row, and Manual Sort's hint.
         let lines = cost_lines(w, &win);
@@ -634,7 +636,7 @@ fn list(p: &mut Panels, w: &mut World) {
             }
         }
         if mobile { return; }
-        let body = Rect::from_min_max(top, pos2(ui.max_rect().max.x, top.y + (win.rows.len().saturating_sub(win.scroll).min(VISIBLE) as f32) * (m.theme.row(ROW) + 2.0 + ui.spacing().item_spacing.y)));
+        let body = Rect::from_min_max(top, pos2(ui.max_rect().max.x, desktop_track.max.y));
         wheel = kit::drag_wheel(ui, m, body, "list", m.theme.row(ROW) + 2.0);
         if wheel != 0.0 {
             mouse.click = None;

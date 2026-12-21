@@ -12,7 +12,11 @@ function M.note_action(s,a,now)
         s.ws_due=math.max(s.ws_due or now,now+2.5)
       end
       local chain=burst.confirmed(t.results)
-      if chain then s.burst={target=t.id,chain=chain,until_at=now+8.5} end
+      if chain and not (s.last_burst_target==t.id and s.last_burst_chain==chain
+        and now-(s.last_burst_at or -math.huge)<0.5) then
+        s.last_burst_at,s.last_burst_target,s.last_burst_chain=now,t.id,chain
+        s.burst={target=t.id,chain=chain,until_at=now+8.5}
+      end
       return
     end
   end
