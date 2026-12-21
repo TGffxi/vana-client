@@ -12,6 +12,7 @@ pub(super) fn corner(id: &str) -> Option<Corner> {
         | "mod:job-gauges:gauges" | "mod:equipment-grid:grid" => TopLeft,
         "minimap" | "widescan" | "skillchains" | "regime" => TopRight,
         "chat" | "where" | "mod:mobile-ui:mui_where" => BottomLeft,
+        "mod:mobile-ui:mui_dock" => TopRight,
         "party" | "alliance1" | "alliance2" | "target" | "focus"
         | "mod:mobile-ui:mui_party" | "mod:mobile-ui:mui_alliance"
         | "mod:mobile-ui:mui_targets" | "mod:inventory-hud:bags" => BottomRight,

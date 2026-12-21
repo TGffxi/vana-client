@@ -399,7 +399,11 @@ fn panel(
             None
         };
         let (alpha, fold) = if t < 1.0 { (t, t) } else { (1.0, 1.0) };
-        let show = Show { title, size: vec2(width, 0.0), frame, at, alpha, fold, ..Default::default() };
+        let show = Show {
+            title, size: vec2(width, 0.0), frame, at, alpha, fold,
+            mobile_scroll: !win.hud && win.framed,
+            ..Default::default()
+        };
         let shown = p.show(pid, show, |ui, _| {
             if t < 1.0 {
                 ui.multiply_opacity(t);

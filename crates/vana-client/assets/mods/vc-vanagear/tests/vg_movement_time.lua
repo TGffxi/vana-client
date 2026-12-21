@@ -34,6 +34,10 @@ assert(score.MovementSet({hour=17}) == "Movement_Twilight")
 assert(score.MovementSet({hour=18}) == "Movement_Night")
 assert(score.MovementSet({}) == "Movement")
 assert(score.MovementSet(nil) == "Movement")
+plan.H.spells = function() return {} end
+plan.H.ability = function() return nil end
+plan.H.spell = function() return nil end
+plan.H.skills = function() return { combat = {} } end
 local list = plan.For(who, {}, {})
 local have = {}
 for _, entry in ipairs(list) do have[entry.Name] = entry.Mode end

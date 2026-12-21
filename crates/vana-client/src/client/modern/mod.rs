@@ -1380,6 +1380,8 @@ struct Show<'s> {
     cap: f32,
     /// The height it grows back to, when it folds or grows (the chat window): its whole room for ui.native.rect.
     full: Option<f32>,
+    /// A large interactive addon dialog may scroll inside its frame on Android.
+    mobile_scroll: bool,
     /// Takes no input outside the layout editor (the top bar's boxes): clicks fall through to the world.
     inert: bool,
 }
@@ -1397,6 +1399,7 @@ impl Default for Show<'_> {
             fold: 1.0,
             cap: 0.0,
             full: None,
+            mobile_scroll: false,
             inert: false,
         }
     }
@@ -1837,7 +1840,14 @@ impl<'a> Panels<'a> {
                 |v: Option<f32>, edge: f32, own: f32| v.map_or(own, |v| if v < 0.0 { edge + v / ppp } else { v / ppp });
             Some(pos2(side(p.x, screen.max.x, own.x), side(p.y, screen.max.y, own.y)))
         });
+        let mobile_scroll = cfg!(target_os = "android") && o.mobile_scroll && !auto;
         let mut pos = at.unwrap_or_else(|| self.resolve(key, &place, h));
+        if mobile_scroll {
+            // Fixed and popup windows also respect the keyboard-safe viewport. Keep a little
+            // room for the title and at least one control on first draw, without moving saved positions.
+            let size = vec2(room.x.min(screen.width()), h.max(140.0).min(screen.height()));
+            pos = on_screen(Rect::from_min_size(pos, size), screen);
+        }
         // A tab group of edge windows held by a screen edge stands on it as one of them.
         let held = (host.is_some() && at.is_none() && !place.float && place.anchor.is_none() && self.edge_capable(key))
             .then(|| {
@@ -1909,7 +1919,7 @@ impl<'a> Panels<'a> {
             // The editor's window moves under the editor too (where it is kept: edit.rs toolbar).
             .movable((!auto && at.is_none() && !self.editing && held.is_none()) || id == edit::EDITOR)
             .interactable(!o.inert || self.editing)
-            .constrain(at.is_none() && !exact && held.is_none())
+            .constrain(mobile_scroll || (at.is_none() && !exact && held.is_none()))
             .show(ctx, |ui| {
                 ui.multiply_opacity(vis);
                 if cfg!(target_os = "android") {
@@ -1957,8 +1967,8 @@ impl<'a> Panels<'a> {
                     // contents slide sideways under the title, instead of standing partly off the screen where
                     // nothing reaches them.
                     let (inside, fits) = (room.x - margin.sum().x, screen.width() - margin.sum().x);
-                    let pans = !o.resizable && at.is_none() && inside > fits;
-                    ui.set_width(if pans { fits } else { inside });
+                    let pans = !o.resizable && (at.is_none() || mobile_scroll) && inside > fits;
+                    ui.set_width(if pans { fits.max(1.0) } else { inside.max(1.0) });
                     ui.visuals_mut().override_text_color = Some(m.theme.color("text"));
                     if tabs.len() > 1 {
                         let titles = m.titles.borrow();
@@ -1982,7 +1992,20 @@ impl<'a> Panels<'a> {
                         title_row(ui, m, t);
                         ui.add_space(6.0);
                     }
-                    if pans {
+                    if mobile_scroll {
+                        // Only the body scrolls: the heading remains visible. Existing nested list
+                        // scroll areas retain their own IDs and controls.
+                        let available = (screen.max.y - ui.cursor().min.y - margin.bottom as f32 - 4.0).max(28.0);
+                        let scroll = if pans { egui::ScrollArea::both() } else { egui::ScrollArea::vertical() };
+                        scroll.id_salt(("android addon body", id))
+                            .max_height(available)
+                            .max_width(fits.max(1.0))
+                            .auto_shrink([false, true])
+                            .show(ui, |ui| {
+                                ui.set_width(inside.max(1.0));
+                                add(ui, room);
+                            });
+                    } else if pans {
                         egui::ScrollArea::horizontal()
                             .id_salt(("modern pan", id))
                             .max_width(fits)
