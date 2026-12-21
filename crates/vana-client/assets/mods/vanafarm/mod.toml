@@ -1,0 +1,14 @@
+name = "VanaFarm"
+version = "0.1.2"
+description = "Optional fixed-area combat assistance for servers permitting automated combat. Start manually; no automatic enable, packet access or changes to combat rules."
+permissions = ["automation"]
+
+[commands.vanafarm]
+help = "Opens VanaFarm or stops the current session."
+args = "[stop]"
+
+[settings.burst_san]
+type = "bool"
+default = true
+label = "San Magic Burst"
+help = "After your own confirmed weapon-skill skillchain, try one learned matching San spell on that same monster."

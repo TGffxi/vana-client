@@ -1,2 +1,2 @@
 certificate_sha256=64f1401d773dde0a740d04f3eb5f4e15b65af2ba45941b5953e92e71a2994cc4
-request=android-1.0.22-floating-sticks
+request=android-1.0.23-combat-scroll-vanafarm

@@ -516,6 +516,11 @@ pub(super) fn install(lua: &Lua, game: &Table) -> mlua::Result<()> {
             t.set("mog_house", w.room_flag)?;
             t.set("chat_open", w.typing)?;
             t.set("menu_open", super::super::world_window_open(w))?;
+            // The passive battle root alone is not a manual action dialog. Mods
+            // can distinguish it without ignoring genuine menus or target prompts.
+            t.set("combat_root_only", w.action_menu.is_some()
+                && !super::super::window_over_actions(w)
+                && w.prompt.is_none() && w.suggest_sub.is_none())?;
             t.set("macros", super::super::retail_macro_gate(w))?;
             t.set("event", w.event.is_some())?;
             t.set("in_combat", w.my_motion.status == 1)?;

@@ -111,6 +111,14 @@ jobs:
         env:
           VANA_MOD_TEST: vc-vanagear
         run: cargo test -p vana-client --profile ci-test --locked mod_tests -- --nocapture
+      - name: VanaFarm opt-in session and burst regressions
+        run: |
+          cargo test -p vana-client --profile ci-test --locked vanafarm_bundle_tests -- --nocapture
+          cd crates/vana-client/assets/mods/vanafarm
+          for f in init.lua src/*.lua tests/*.lua; do luac5.4 -p "$f"; done
+          lua5.4 tests/navigation.lua
+          lua5.4 tests/session.lua
+          lua5.4 tests/burst.lua
       - name: NDK
         run: |
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"

@@ -502,6 +502,12 @@ fn list(p: &mut Panels, w: &mut World) {
     let mut sort_click: Option<u16> = None;
     let mut ask_click: Option<bool> = None;
     let mut wheel = 0.0f32;
+    let mobile = cfg!(target_os = "android");
+    let gu = p.gu;
+    let ctx = p.ctx;
+    let absolute = win.scroll + win.cursor;
+    let follow = m.moved("android native combat list", absolute + (win.ty as usize) * 65536
+        + (if win.kind == Kind::Magic { 0 } else { 1 << 30 }));
     let rect = p.panel("list", Some(Title { icon: None, text: title, note: Some(&note), name: false }), 360.0, |ui| {
         // The sort strip: its window's rows as the kit's buttons, the cursor's ringed while it has the keys.
         if let Some(menu) = win.sort {
@@ -517,7 +523,15 @@ fn list(p: &mut Panels, w: &mut World) {
             ui.add_space(6.0);
         }
         if let Some((text, sel, hits, icons)) = &search {
-            found = search_rows(ui, m, w, icons, text, *sel, hits);
+            if mobile {
+                let max = (ctx.content_rect().max.y - ui.cursor().min.y - 36.0).max(40.0);
+                egui::ScrollArea::vertical().id_salt("android combat search").max_height(max)
+                    .auto_shrink([false, true]).show(ui, |ui| {
+                        found = search_rows(ui, m, w, icons, text, *sel, hits);
+                    });
+            } else {
+                found = search_rows(ui, m, w, icons, text, *sel, hits);
+            }
             return;
         }
         let top = ui.cursor().min;
@@ -530,40 +544,71 @@ fn list(p: &mut Panels, w: &mut World) {
             };
             ui.label(egui::RichText::new(empty).size(m.theme.ui).color(m.theme.color("muted")));
         }
-        for (k, &id) in win.rows.iter().skip(win.scroll).take(VISIBLE).enumerate() {
-            let (name, right, off) = row_view(w, win.kind, id);
-            let picked = win.manual == 2 && win.scroll + k == win.picked;
-            let look = if k == win.cursor && win.sort_focus.is_none() {
-                Look::Cursor
-            } else if picked {
-                Look::Picked
-            } else {
-                Look::Normal
-            };
-            let fav = super::super::favs::of_row(w, win.kind, id);
-            let (resp, star) = row(
-                ui,
-                m,
-                icons.get(k).copied().flatten(),
-                None,
-                &name,
-                &right,
-                look,
-                off,
-                fav.map(|f| super::super::favs::is(w, f)),
-            );
-            if star {
-                mouse.star = fav;
-            } else {
-                mouse.take(k, &resp);
+        if mobile {
+            // One real egui scroll area, absolute row identity, no concurrent
+            // retail wheel paging. Reserve room for the action's cost and hints.
+            let reserve = if win.manual > 0 { 155.0 } else { 116.0 };
+            let row_h = m.theme.row(ROW) + 2.0;
+            let max = (ctx.content_rect().max.y - top.y - reserve).max(row_h + 4.0);
+            let mut scroll = egui::ScrollArea::vertical()
+                .id_salt(("android combat rows", win.menu(), win.ty, win.list_mode))
+                .max_height(max).auto_shrink([false, true]);
+            if follow {
+                scroll = scroll.vertical_scroll_offset((absolute as f32 * row_h - max * 0.4).max(0.0));
             }
+            ui.scope(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                scroll.show_rows(ui, row_h, win.rows.len(), |ui, range| {
+                    for k in range {
+                        let id = win.rows[k];
+                        let (name, right, off) = row_view(w, win.kind, id);
+                        let look = if k == absolute && win.sort_focus.is_none() { Look::Cursor }
+                            else if win.manual == 2 && k == win.picked { Look::Picked }
+                            else { Look::Normal };
+                        let fav = super::super::favs::of_row(w, win.kind, id);
+                        let icon = gu.and_then(|g| m.row_icon(ctx, g, w, win.kind, id));
+                        let (resp, star) = row(ui, m, icon, None, &name, &right, look, off,
+                            fav.map(|f| super::super::favs::is(w, f)));
+                        if star { mouse.star = fav; } else { mouse.take(k, &resp); }
+                    }
+                });
+            });
+        } else {
+            for (k, &id) in win.rows.iter().skip(win.scroll).take(VISIBLE).enumerate() {
+                let (name, right, off) = row_view(w, win.kind, id);
+                let picked = win.manual == 2 && win.scroll + k == win.picked;
+                let look = if k == win.cursor && win.sort_focus.is_none() {
+                    Look::Cursor
+                } else if picked {
+                    Look::Picked
+                } else {
+                    Look::Normal
+                };
+                let fav = super::super::favs::of_row(w, win.kind, id);
+                let (resp, star) = row(
+                    ui,
+                    m,
+                    icons.get(k).copied().flatten(),
+                    None,
+                    &name,
+                    &right,
+                    look,
+                    off,
+                    fav.map(|f| super::super::favs::is(w, f)),
+                );
+                if star {
+                    mouse.star = fav;
+                } else {
+                    mouse.take(k, &resp);
+                }
+            }
+            // The bar: the rows shown out of all, at the right edge.
+            let track = Rect::from_min_max(
+                pos2(ui.max_rect().max.x + 6.0, top.y),
+                pos2(ui.max_rect().max.x + 14.0, ui.cursor().min.y),
+            );
+            kit::bar(ui.painter(), m, track, win.rows.len(), VISIBLE, win.scroll);
         }
-        // The bar: the rows shown out of all, at the right edge.
-        let track = Rect::from_min_max(
-            pos2(ui.max_rect().max.x + 6.0, top.y),
-            pos2(ui.max_rect().max.x + 14.0, ui.cursor().min.y),
-        );
-        kit::bar(ui.painter(), m, track, win.rows.len(), VISIBLE, win.scroll);
         // The cost box for the cursor's row, and Manual Sort's hint.
         let lines = cost_lines(w, &win);
         let info = registry_info(w, &win);
@@ -588,7 +633,8 @@ fn list(p: &mut Panels, w: &mut World) {
                 ui.label(egui::RichText::new(hint).size(m.theme.small).color(m.theme.color("gold")));
             }
         }
-        let body = Rect::from_min_max(top, pos2(ui.max_rect().max.x, track.max.y));
+        if mobile { return; }
+        let body = Rect::from_min_max(top, pos2(ui.max_rect().max.x, top.y + (win.rows.len().saturating_sub(win.scroll).min(VISIBLE) as f32) * (m.theme.row(ROW) + 2.0 + ui.spacing().item_spacing.y)));
         wheel = kit::drag_wheel(ui, m, body, "list", m.theme.row(ROW) + 2.0);
         if wheel != 0.0 {
             mouse.click = None;
@@ -634,7 +680,13 @@ fn list(p: &mut Panels, w: &mut World) {
     }
     if let Some(k) = mouse.click {
         if let Some(x) = list_mut(w) {
-            x.cursor = k;
+            if mobile {
+                let Some((scroll, cursor)) = absolute_row(x.rows.len(), k) else { return };
+                x.scroll = scroll;
+                x.cursor = cursor;
+            } else {
+                x.cursor = k;
+            }
         }
         magic::key(w, egui::Key::Enter);
     }
@@ -643,6 +695,29 @@ fn list(p: &mut Panels, w: &mut World) {
         let msg = if wheel > 0.0 { Msg::Up } else { Msg::Down };
         for _ in 0..(wheel.abs().round() as usize).clamp(1, 64) {
             magic::bar(w, msg);
+        }
+    }
+}
+
+/// Convert a visible Android scroll row to the retail model's page and cursor.
+fn absolute_row(n: usize, k: usize) -> Option<(usize, usize)> {
+    if k >= n { return None; }
+    let scroll = k.min(n.saturating_sub(VISIBLE));
+    Some((scroll, k - scroll))
+}
+#[cfg(test)]
+mod mobile_combat_list_tests {
+    use super::*;
+    #[test]
+    fn tap_after_scrolling_selects_absolute_row() {
+        assert_eq!(absolute_row(0, 0), None);
+        for n in [1, 12, 13, 40, 200] {
+            for k in 0..n {
+                let (s,c) = absolute_row(n,k).unwrap();
+                assert_eq!(s+c,k);
+                assert!(c<VISIBLE && s<=n.saturating_sub(VISIBLE));
+            }
+            assert_eq!(absolute_row(n,n),None);
         }
     }
 }

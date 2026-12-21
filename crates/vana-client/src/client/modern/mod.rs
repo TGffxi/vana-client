@@ -1039,6 +1039,32 @@ const BOTTOM: [&str; 2] = ["chat", "party"];
 /// The right edge's column (the main menu, its submenu and the windows it opens): the panels placed from the right
 /// keep left of it; the edge windows stay put under it.
 const COLUMN: [&str; 3] = ["command", "command sub", "window"];
+
+/// Whether a combat panel is fixed for touch, and whether its outer body owns scrolling.
+/// The native ability/magic list owns its scroll itself. Suggest family already uses kit::list.
+fn mobile_combat_scroll_policy(android: bool, editing: bool, id: &str) -> (bool, bool) {
+    if !android || editing { return (false, false); }
+    match id {
+        "combat" | "cats" | "command" | "command sub" => (true, true),
+        "list" | "suggest family" => (true, false),
+        _ => (false, false),
+    }
+}
+#[cfg(test)]
+mod mobile_combat_scroll_tests {
+    use super::*;
+    #[test]
+    fn one_scroll_owner_and_no_panel_drag_in_combat() {
+        for id in ["combat", "cats", "command", "command sub"] {
+            assert_eq!(mobile_combat_scroll_policy(true, false, id), (true, true));
+        }
+        for id in ["list", "suggest family"] {
+            assert_eq!(mobile_combat_scroll_policy(true, false, id), (true, false));
+        }
+        assert_eq!(mobile_combat_scroll_policy(true, true, "combat"), (false, false));
+        assert_eq!(mobile_combat_scroll_policy(false, false, "combat"), (false, false));
+    }
+}
 /// Seconds a texture of Modern::images stays undrawn before it goes.
 const IMAGE_KEEP: f64 = 60.0;
 
@@ -1842,15 +1868,25 @@ impl<'a> Panels<'a> {
         });
         // In addition to addon dialogs, oversized focused built-in windows need a reachable
         // body. Leave passive HUD, exact-height layouts and nested normal-sized lists alone.
-        let mobile_scroll = cfg!(target_os = "android") && !auto && !o.inert
-            && (o.mobile_scroll || (self.focus == Some(id) && o.height.is_none() && !o.resizable
-                && (h > screen.height() * 0.82 || room.x > screen.width())));
+        // A combat list has its own single scroll viewport; the other combat menus
+        // use the panel body. Keep that policy stable across frames, even after the
+        // measured panel shrinks to the screen. Never drag the whole panel on a list swipe.
+        let (mobile_menu, menu_body) = mobile_combat_scroll_policy(cfg!(target_os = "android"), self.editing, id);
+        let mobile_scroll = cfg!(target_os = "android") && !self.editing && !auto && !o.inert
+            && id != "list" && (menu_body || o.mobile_scroll
+                || (self.focus == Some(id) && o.height.is_none() && !o.resizable
+                    && (h > screen.height() * 0.82 || room.x > screen.width())));
         let mut pos = at.unwrap_or_else(|| self.resolve(key, &place, h));
-        if mobile_scroll {
+        if mobile_scroll || mobile_menu {
             // Fixed and popup windows also respect the keyboard-safe viewport. Keep a little
             // room for the title and at least one control on first draw, without moving saved positions.
             let size = vec2(room.x.min(screen.width()), h.max(140.0).min(screen.height()));
             pos = on_screen(Rect::from_min_size(pos, size), screen);
+            if mobile_menu {
+                // Leave sufficient room for a scroll viewport even at the previous
+                // manually saved low position. Do not write this to manual layout.
+                pos.y = pos.y.min(screen.min.y + screen.height() * 0.12);
+            }
         }
         // A tab group of edge windows held by a screen edge stands on it as one of them.
         let held = (host.is_some() && at.is_none() && !place.float && place.anchor.is_none() && self.edge_capable(key))
@@ -1921,9 +1957,9 @@ impl<'a> Panels<'a> {
             .order(if id == edit::EDITOR { Order::Foreground } else { Order::Middle })
             .current_pos(pos)
             // The editor's window moves under the editor too (where it is kept: edit.rs toolbar).
-            .movable((!auto && at.is_none() && !self.editing && held.is_none()) || id == edit::EDITOR)
+            .movable((!auto && !mobile_scroll && !mobile_menu && at.is_none() && !self.editing && held.is_none()) || id == edit::EDITOR)
             .interactable(!o.inert || self.editing)
-            .constrain(mobile_scroll || (at.is_none() && !exact && held.is_none()))
+            .constrain(mobile_scroll || mobile_menu || (at.is_none() && !exact && held.is_none()))
             .show(ctx, |ui| {
                 ui.multiply_opacity(vis);
                 if cfg!(target_os = "android") {
@@ -2083,6 +2119,8 @@ impl<'a> Panels<'a> {
         let last_w = m.rects.borrow().get(key).map_or(0.0, |r| r.width());
         if at.is_none()
             && !exact
+            && !mobile_scroll
+            && !mobile_menu
             && held.is_none()
             && m.dragging.borrow().as_deref() != Some(id)
             && ((r.height() - h).abs() > 0.5 || (r.width() - last_w).abs() > 0.5)
@@ -2119,7 +2157,7 @@ impl<'a> Panels<'a> {
         if id == edit::EDITOR && shown.response.dragged() {
             m.edit.borrow_mut().at = Some(shown.response.rect.min);
         }
-        if at.is_some() || auto {
+        if at.is_some() || auto || mobile_scroll || mobile_menu {
             return Some(showing);
         }
         if let Some(d) = held_drag

@@ -908,10 +908,74 @@ fn ensure_bundled_vanagear(root: &Path) {
     }
 }
 
+// VanaFarm is optional: install/update stock sources only, never enable or grant automation.
+#[cfg(any(target_os = "android", test))]
+fn ensure_bundled_vanafarm(root: &Path) {
+    let dir = root.join("vanafarm");
+    const FILES: &[(&str, &str, &[&str])] = &[
+        ("src/session.lua", include_str!("../../../assets/mods/vanafarm/src/session.lua"), &["ddc0e8e73ab1a0df64814281be865542ea035395", "185d4adb7fbe908369f97dd64cb3b546a9b7bdf9"]),
+        ("src/navigation.lua", include_str!("../../../assets/mods/vanafarm/src/navigation.lua"), &["30757e3ff20371d5b20243371646b9a0778d2a22"]),
+        ("src/burst.lua", include_str!("../../../assets/mods/vanafarm/src/burst.lua"), &[]),
+        ("init.lua", include_str!("../../../assets/mods/vanafarm/init.lua"), &["d095f5c792d00b67b1955644160c8d5d2a7e70ef", "48b04a90cfab8723f5e4a0329f8152eb752ed927"]),
+        ("mod.toml", include_str!("../../../assets/mods/vanafarm/mod.toml"), &["5ccd7d141c5c7d45f605dc77e3113b8b0397ce3f", "54986322141ef0d90b925af0ec4741bb2ae6fc28"]),
+    ];
+    // Preflight every owned file. Do not overwrite locally edited add-on code.
+    let mut updates = Vec::new();
+    for &(rel, new, old) in FILES {
+        let path = dir.join(rel);
+        match std::fs::read(&path) {
+            Ok(bytes) if bytes.as_slice() == new.as_bytes() => continue,
+            Ok(bytes) => {
+                let mut ctx = ring::digest::Context::new(&ring::digest::SHA1_FOR_LEGACY_USE_ONLY);
+                ctx.update(format!("blob {}\0", bytes.len()).as_bytes());
+                ctx.update(&bytes);
+                let hash = ctx.finish().as_ref().iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join("");
+                if !old.contains(&hash.as_str()) {
+                    log::info!("vanafarm: custom or different {rel}; leaving installation unchanged");
+                    return;
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => { log::warn!("vanafarm read {}: {e}", path.display()); return; }
+        }
+        updates.push((path,new));
+    }
+    // Manifest last, atomic per-file replacement. A partial update can resume.
+    for (path,new) in updates {
+        if let Some(parent) = path.parent() && let Err(e) = std::fs::create_dir_all(parent) {
+            log::warn!("vanafarm mkdir {}: {e}", parent.display());
+            return;
+        }
+        let tmp = path.with_extension("bundle-update-tmp");
+        if let Err(e) = std::fs::write(&tmp,new).and_then(|_| std::fs::rename(&tmp,&path)) {
+            log::warn!("vanafarm update {}: {e}", path.display());
+            return;
+        }
+    }
+}
+#[cfg(test)]
+mod vanafarm_bundle_tests {
+    use super::*;
+    #[test]
+    fn installs_without_touching_custom_sources() {
+        let root = std::env::temp_dir().join(format!("vana-farm-bundle-{}",std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        ensure_bundled_vanafarm(&root);
+        let dir = root.join("vanafarm");
+        assert_eq!(manifest::read(&dir).unwrap().version,"0.1.2");
+        assert!(dir.join("src/burst.lua").is_file());
+        std::fs::write(dir.join("init.lua"),"-- user custom").unwrap();
+        ensure_bundled_vanafarm(&root);
+        assert_eq!(std::fs::read_to_string(dir.join("init.lua")).unwrap(),"-- user custom");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
 #[cfg(target_os = "android")]
 pub(in crate::client) fn ensure_android_defaults(cfg: &mut crate::config::Config) {
     ensure_bundled_mobile_ui(&mods_dir());
     ensure_bundled_vanagear(&mods_dir());
+    ensure_bundled_vanafarm(&mods_dir());
     if ensure_touch_controls(&mods_dir(), &data_dir(), cfg) {
         let _ = cfg.save();
     }

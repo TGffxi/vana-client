@@ -137,7 +137,7 @@ pub fn draw(p: &mut Panels, w: &mut World) {
                     if s.group.len() > 1 {
                         super::rows::more_mark(painter, m, r, on);
                     }
-                    if sub.is_some_and(|(sk, _)| sk == k) {
+                    if sub.is_some_and(|(sk, _)| sk == k) && r.intersects(ui.clip_rect()) {
                         sub_row = Some(r);
                     }
                     if resp.clicked() {
@@ -184,7 +184,8 @@ pub fn draw(p: &mut Panels, w: &mut World) {
                 let mut on_arrow = false;
                 if has_right(c) {
                     let a = super::rows::more_mark(painter, m, r, on);
-                    on_arrow = resp.hover_pos().is_some_and(|p| a.expand(4.0).contains(p));
+                    on_arrow = resp.interact_pointer_pos().or_else(|| resp.hover_pos())
+                        .is_some_and(|p| a.expand(4.0).contains(p));
                 }
                 if resp.clicked() {
                     if on_arrow { arrow = Some(k) } else { clicked = Some(k) }
@@ -208,7 +209,13 @@ pub fn draw(p: &mut Panels, w: &mut World) {
             })
             .collect();
         let follow = m.moved("suggest family", k * 1000 + c);
-        p.panel_at("suggest family", None, 260.0, pos2(panel.max.x + 6.0, row.min.y - 8.0), |ui| {
+        let safe = p.ctx.content_rect();
+        let at = if cfg!(target_os = "android") {
+            pos2((panel.max.x + 6.0).min(safe.max.x - 280.0).max(safe.min.x),
+                (row.min.y - 8.0).min(safe.min.y + safe.height() * 0.12).max(safe.min.y))
+        } else { pos2(panel.max.x + 6.0, row.min.y - 8.0) };
+        let max = if cfg!(target_os = "android") { (safe.height() * 0.72).max(48.0) } else { 360.0 };
+        p.panel_at("suggest family", None, 260.0, at, |ui| {
             let out = super::kit::list(
                 ui,
                 m,
@@ -218,7 +225,7 @@ pub fn draw(p: &mut Panels, w: &mut World) {
                 true,
                 follow,
                 34.0,
-                360.0,
+                max,
                 |_| false,
                 |ui, r| {
                     let (name, mp, icon) = &rows[r.index];
