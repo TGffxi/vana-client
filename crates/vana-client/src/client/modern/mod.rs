@@ -473,6 +473,12 @@ impl Modern {
                     foreground_color: false,
                     ..egui::style::ScrollStyle::solid()
                 };
+                // Menus must be stationary as soon as the finger lifts. In egui 0.37 the
+                // default half-second coast and rubber-band spring can move a row under the next tap.
+                if cfg!(target_os = "android") {
+                    s.spacing.scroll.kinetic.decay_time = 0.0;
+                    s.spacing.scroll.kinetic.rubber_band = false;
+                }
                 s.visuals.widgets.inactive.bg_fill = bronze;
                 s.visuals.widgets.hovered.bg_fill = gold;
                 s.visuals.widgets.active.bg_fill = gold;
@@ -487,9 +493,32 @@ impl Modern {
     pub fn follow_config_theme(&mut self, ctx: &Context, want: &str, gu: Option<&GameUi>) {
         self.now.set(ctx.input(|i| i.time));
         self.follow_theme(ctx, want);
+        self.sync_pointer_mode(ctx);
         self.style_egui(ctx);
         if let Some(gu) = gu {
             self.follow_retail(ctx, gu);
+        }
+    }
+
+    /// Touch mode is also updated in the lobby; navigation keys (including pad-generated keys)
+    /// re-enable cursor-follow without requiring a mouse press.
+    fn sync_pointer_mode(&self, ctx: &Context) {
+        let (finger, other) = ctx.input(|i| {
+            let finger = i.any_touches() || i.events.iter().any(|e| matches!(e, egui::Event::Touch { .. }));
+            let navigation = i.events.iter().any(|e| matches!(
+                e,
+                egui::Event::Key {
+                    key: egui::Key::ArrowUp | egui::Key::ArrowDown | egui::Key::ArrowLeft | egui::Key::ArrowRight
+                        | egui::Key::PageUp | egui::Key::PageDown | egui::Key::Home | egui::Key::End | egui::Key::Tab,
+                    pressed: true, ..
+                }
+            ));
+            (finger, i.pointer.any_pressed() || navigation)
+        });
+        if finger {
+            self.theme.set_finger(true);
+        } else if other {
+            self.theme.set_finger(false);
         }
     }
 
@@ -526,12 +555,7 @@ impl Modern {
         self.now.set(ctx.input(|i| i.time));
         self.new_frame();
         let zoom = self.theme.zoom(window, cfg.modern_scale);
-        // A finger or a mouse, by what pressed last (egui tells a touch from a pointer's button).
-        match ctx.input(|i| (i.any_touches() || i.events.iter().any(|e| matches!(e, egui::Event::Touch { .. })), i.pointer.any_pressed())) {
-            (true, _) => self.theme.set_finger(true),
-            (false, true) => self.theme.set_finger(false),
-            _ => {}
-        }
+        self.sync_pointer_mode(ctx);
         if (zoom - self.zoom).abs() > 0.001 {
             ctx.set_zoom_factor(zoom);
             self.zoom = zoom;
@@ -2075,7 +2099,8 @@ impl Modern {
     /// Whether keyboard list `key`'s cursor moved to `at` since last frame: the row then scrolls into view (only then,
     /// so the wheel stays free).
     pub(super) fn moved(&self, key: &'static str, at: usize) -> bool {
-        self.cursors.borrow_mut().insert(key, at) != Some(at)
+        let changed = self.cursors.borrow_mut().insert(key, at) != Some(at);
+        changed && !self.theme.touch()
     }
 
     /// A tooltip (ours) while the pointer rests on `r` and `ui`'s layer is the one under it: `title` in gold over `body`

@@ -1,16 +1,16 @@
 name: Android UI integration checks
 on:
   push:
-    branches: [android-ui-integration]
+    branches: [android-ui-integration, android-touch-scroll]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: android-ui-integration
+  group: android-ui-integration-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   checks:
-    if: github.ref == 'refs/heads/android-ui-integration'
+    if: github.ref == 'refs/heads/android-ui-integration' || github.ref == 'refs/heads/android-touch-scroll'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -38,6 +38,8 @@ jobs:
         run: cargo check -p vana-client --locked --all-targets
       - name: Native UI and layout regressions
         run: |
+          cargo test -p vana-client --profile ci-test --locked touch_gesture:: -- --nocapture
+          cargo test -p vana-client --profile ci-test --locked touch_scroll_tests -- --nocapture
           cargo test -p vana-client --profile ci-test --locked modern:: -- --nocapture
           cargo test -p vana-client --profile ci-test --locked login_form -- --nocapture
           cargo test -p vana-client --profile ci-test --locked android_ui_recovery_tests -- --nocapture
@@ -66,7 +68,7 @@ jobs:
           exit "$failed"
 
   android-package:
-    if: github.ref == 'refs/heads/android-ui-integration'
+    if: github.ref == 'refs/heads/android-ui-integration' || github.ref == 'refs/heads/android-touch-scroll'
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:

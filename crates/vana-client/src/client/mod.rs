@@ -76,6 +76,7 @@ mod gamepad_sdl;
 mod gamepad_xinput;
 mod hudtop;
 mod input;
+mod touch_gesture;
 mod iteminfo;
 mod items;
 mod keepawake;
@@ -9310,6 +9311,10 @@ pub struct App {
     keys: HashSet<KeyCode>,
     dragging: bool,
     left_down: bool,
+    #[cfg(target_os = "android")]
+    touch_pointer: touch_gesture::Pointer,
+    #[cfg(target_os = "android")]
+    touch_list: Option<scrollbar::Swipe>,
     middle_down: bool,
     /// Where and when the middle button went down (a click is told from a look drag on release).
     middle_press: Option<((f64, f64), Instant)>,
@@ -9747,6 +9752,10 @@ impl App {
             keys: HashSet::new(),
             dragging: false,
             left_down: false,
+            #[cfg(target_os = "android")]
+            touch_pointer: Default::default(),
+            #[cfg(target_os = "android")]
+            touch_list: None,
             middle_down: false,
             middle_press: None,
             drag_from: None,
@@ -16485,18 +16494,33 @@ impl App {
         // Over a modern panel the pointer is egui's: the game's windows get no clicks or wheel there.
         let mine = !(matches!(&self.phase, Phase::World(w) if w.modern)
             && (ctx.is_pointer_over_egui() || ctx.egui_is_using_pointer()));
+        #[cfg(target_os = "android")]
+        let (finger, tap, list_drag) = (
+            self.touch_pointer.is_touch(),
+            self.touch_pointer.tapped(),
+            self.touch_pointer.active() && self.touch_list.is_some(),
+        );
+        #[cfg(not(target_os = "android"))]
+        let (finger, tap, list_drag) = (false, false, false);
         let input = ctx.input(|i| UiInput {
             wheel: if mine { notches as i32 } else { 0 },
-            // No pointer while the mouse is outside the window, warped or not.
-            pointer: match (&self.ptr_warp, i.pointer.hover_pos()) {
-                (_, None) => None,
-                (Some(pw), Some(_)) => pw.shifted(ptr_dy).pointer(),
-                (None, Some(p)) => Some((p.x * ppp * k.0, p.y * ppp * k.1 + ptr_dy)),
+            // Touch has no hover and no focus warp. Only a genuine tap selects a row.
+            pointer: if finger {
+                ((!list_drag && i.pointer.primary_down()) || (tap && i.pointer.primary_clicked()))
+                    .then(|| i.pointer.interact_pos())
+                    .flatten()
+                    .map(|p| (p.x * ppp * k.0, p.y * ppp * k.1 + ptr_dy))
+            } else {
+                match (&self.ptr_warp, i.pointer.hover_pos()) {
+                    (_, None) => None,
+                    (Some(pw), Some(_)) => pw.shifted(ptr_dy).pointer(),
+                    (None, Some(p)) => Some((p.x * ppp * k.0, p.y * ppp * k.1 + ptr_dy)),
+                }
             },
-            moved: i.pointer.delta() != egui::Vec2::ZERO,
-            clicked: i.pointer.primary_clicked() && !swallow && mine,
-            pressed: i.pointer.primary_pressed() && mine,
-            down: i.pointer.primary_down() && mine,
+            moved: if finger { tap && i.pointer.primary_clicked() && mine } else { i.pointer.delta() != egui::Vec2::ZERO },
+            clicked: i.pointer.primary_clicked() && !swallow && mine && (!finger || tap),
+            pressed: i.pointer.primary_pressed() && mine && !list_drag,
+            down: i.pointer.primary_down() && mine && !list_drag,
             released: i.pointer.primary_released() && !swallow && mine,
             right_clicked: i.pointer.secondary_clicked() && mine,
             page: i.modifiers.ctrl || i.modifiers.alt,
@@ -17517,6 +17541,12 @@ impl App {
                             }
                             if let Some(s) = self.lobby_settings.as_mut() {
                                 s.tick();
+                                let taken = if cfg!(target_os = "android") && !modern_title && !settings_new {
+                                    scrollbar::lobby_frame(lu, s, &input)
+                                } else {
+                                    None
+                                };
+                                let input = taken.as_ref().unwrap_or(&input);
                                 let mut closed = false;
                                 // The Enter that opened it is not its first key; modern: the Config panel has its keys and mouse.
                                 for ev in input.events.iter().filter(|_| !settings_new && !modern_title) {
@@ -20295,8 +20325,12 @@ impl App {
             use mousecur::{AUTOSCROLL, CAMERA_DRAG, MOVE_DRAG, SCROLL_DRAG};
             let dragging = matches!(self.mouse.kind, SCROLL_DRAG | MOVE_DRAG | CAMERA_DRAG | AUTOSCROLL)
                 || lu.bar_hold.as_ref().is_some_and(|h| h.dragging());
+            #[cfg(target_os = "android")]
+            let finger = self.touch_pointer.is_touch();
+            #[cfg(not(target_os = "android"))]
+            let finger = false;
             if let Some(at) = lu.take_focus_warp()
-                && !dragging
+                && !dragging && !finger
             {
                 let k = self.ui_k;
                 let mouse = self.last_cursor.map(|(x, y)| (x as f32 * k.0, y as f32 * k.1 + dy));
@@ -22653,6 +22687,10 @@ impl ApplicationHandler for App {
             _ => {}
         }
         #[cfg(target_os = "android")]
+        if matches!(&event, WindowEvent::Focused(false)) {
+            self.android_cancel_touch();
+        }
+        #[cfg(target_os = "android")]
         if self.android_system_back(&event) {
             return;
         }
@@ -22848,6 +22886,13 @@ impl ApplicationHandler for App {
             #[cfg(target_os = "android")]
             WindowEvent::Touch(touch) => self.android_touch(touch),
             WindowEvent::CursorMoved { position, .. } => {
+                #[cfg(target_os = "android")]
+                {
+                    if self.touch_pointer.active() {
+                        return;
+                    }
+                    self.touch_pointer.mouse();
+                }
                 self.pointer_moved((position.x, position.y));
                 // FUN_100016c0: window-message motion shows the cursor only past 2 px (not while a look drag holds it).
                 if self.look_grab.is_none()

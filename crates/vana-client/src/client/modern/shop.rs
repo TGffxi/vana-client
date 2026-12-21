@@ -123,7 +123,7 @@ fn list(ui: &mut Ui, m: &super::Modern, gu: &GameUi, info: &ItemCache, v: &Look,
             }
             let (shown, font) = super::kit::fit(ui, &name, &FontId::proportional(m.theme.ui), right - 6.0 - x, 0.85);
             ui.painter().text(pos2(x, rect.center().y), Align2::LEFT_CENTER, shown, font, name_tint);
-            if k == v.cursor && follow {
+            if k == v.cursor && follow && !m.theme.touch() {
                 ui.scroll_to_rect(rect, None);
             }
             if focused && resp.clicked() {

@@ -588,7 +588,12 @@ fn list(p: &mut Panels, w: &mut World) {
                 ui.label(egui::RichText::new(hint).size(m.theme.small).color(m.theme.color("gold")));
             }
         }
-        wheel = kit::drag_wheel(ui, m, ui.min_rect(), "list", m.theme.row(ROW));
+        let body = Rect::from_min_max(top, pos2(ui.max_rect().max.x, track.max.y));
+        wheel = kit::drag_wheel(ui, m, body, "list", m.theme.row(ROW) + 2.0);
+        if wheel != 0.0 {
+            mouse.click = None;
+            mouse.star = None;
+        }
         if wheel == 0.0 && ui.rect_contains_pointer(ui.max_rect()) {
             // The wheel's events (line notches; pixel deltas as 50 points a notch), not egui's smoothed scroll.
             wheel = ui.input(|i| {
@@ -636,7 +641,7 @@ fn list(p: &mut Panels, w: &mut World) {
     // A notch of the wheel is a row.
     if wheel != 0.0 {
         let msg = if wheel > 0.0 { Msg::Up } else { Msg::Down };
-        for _ in 0..(wheel.abs().round() as usize).clamp(1, 5) {
+        for _ in 0..(wheel.abs().round() as usize).clamp(1, 64) {
             magic::bar(w, msg);
         }
     }

@@ -357,8 +357,9 @@ fn list(
         ui.label(egui::RichText::new("Nothing you can wear there now.").size(m.theme.ui).color(m.theme.color("muted")));
     }
     for (k, x) in v.rows.iter().skip(v.scroll).take(MODERN_ROWS).enumerate() {
-        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), m.theme.row(ROW)), Sense::click_and_drag());
-        if x.reach != Reach::Far {
+        let sense = if m.theme.touch() { Sense::click() } else { Sense::click_and_drag() };
+        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), m.theme.row(ROW)), sense);
+        if !m.theme.touch() && x.reach != Reach::Far {
             resp.dnd_set_drag_payload(Gear::Row(x.clone()));
         }
         let face = match () {
@@ -416,7 +417,10 @@ fn list(
         Rect::from_min_max(pos2(ui.max_rect().max.x + 6.0, top.y), pos2(ui.max_rect().max.x + 14.0, ui.cursor().min.y));
     super::kit::bar(ui.painter(), m, track, v.rows.len(), MODERN_ROWS, v.scroll);
     let area = Rect::from_min_max(top, pos2(ui.max_rect().max.x, ui.cursor().min.y.max(top.y + m.theme.row(ROW))));
-    mouse.wheel = super::kit::drag_wheel(ui, m, area, "equip", m.theme.row(ROW));
+    mouse.wheel = super::kit::drag_wheel(ui, m, area, "equip", m.theme.row(ROW) + 2.0);
+    if mouse.wheel != 0.0 {
+        mouse.row_click = None;
+    }
     if mouse.wheel == 0.0 && ui.rect_contains_pointer(area) {
         mouse.wheel = ui.input(|i| {
             i.events
@@ -475,7 +479,7 @@ fn apply(w: &mut World, v: &equipwin::View, mouse: Mouse, dragging: bool) {
     }
     if mouse.wheel != 0.0 {
         let msg = if mouse.wheel > 0.0 { Msg::Up } else { Msg::Down };
-        for _ in 0..(mouse.wheel.abs().round() as usize).clamp(1, 5) {
+        for _ in 0..(mouse.wheel.abs().round() as usize).clamp(1, 64) {
             equipwin::bar(w, msg);
         }
     }

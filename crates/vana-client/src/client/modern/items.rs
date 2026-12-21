@@ -263,7 +263,12 @@ fn list(p: &mut Panels, w: &mut World) {
             ui.add_space(4.0);
             ui.label(egui::RichText::new(hint).size(m.theme.small).color(m.theme.color("gold")));
         }
-        mouse.wheel = super::kit::drag_wheel(ui, m, ui.min_rect(), "items", m.theme.row(ROW));
+        let body = Rect::from_min_max(top, pos2(ui.max_rect().max.x, track.max.y));
+        mouse.wheel = super::kit::drag_wheel(ui, m, body, "items", m.theme.row(ROW) + 2.0);
+        if mouse.wheel != 0.0 {
+            mouse.click = None;
+            mouse.star = None;
+        }
         if mouse.wheel == 0.0 && ui.rect_contains_pointer(ui.max_rect()) {
             // The wheel's events (line notches; pixel deltas as 50 points a notch), not egui's smoothed scroll.
             mouse.wheel = ui.input(|i| {
@@ -344,7 +349,7 @@ fn apply(w: &mut World, mouse: Mouse, sort: Option<SortWin>, sub: Option<Sub>) {
     // A notch of the wheel is a row.
     if mouse.wheel != 0.0 {
         let msg = if mouse.wheel > 0.0 { Msg::Up } else { Msg::Down };
-        for _ in 0..(mouse.wheel.abs().round() as usize).clamp(1, 5) {
+        for _ in 0..(mouse.wheel.abs().round() as usize).clamp(1, 64) {
             gitems::bar(w, Owner::Items, msg);
         }
     }

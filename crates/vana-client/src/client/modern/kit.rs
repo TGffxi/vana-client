@@ -229,18 +229,55 @@ pub fn pad_arrows(p: &egui::Painter, m: &Modern, at: egui::Pos2) {
 /// own scroll). Only in the touch sizes: with a mouse a drag there moves the window, as before. Dragging down is
 /// the wheel up. The rows over `rect` keep their clicks.
 pub fn drag_wheel(ui: &Ui, m: &Modern, rect: Rect, salt: &str, row: f32) -> f32 {
-    if !m.theme.touch() {
-        return 0.0;
+    use super::super::touch_gesture::{Motion, Rows};
+    #[derive(Clone, Copy)]
+    struct Drag {
+        finger: egui::TouchId,
+        motion: Motion,
+        rows: Rows,
     }
     let id = ui.scope_id().with(("drag wheel", salt));
-    let resp = ui.interact(rect, id, Sense::drag());
-    if !resp.dragged() {
-        ui.data_mut(|d| d.remove::<f32>(id));
+    if !m.theme.touch() {
+        ui.data_mut(|d| d.remove::<Drag>(id));
         return 0.0;
     }
-    let far = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(0.0) + resp.drag_delta().y;
-    let notches = (far / row.max(1.0)).trunc();
-    ui.data_mut(|d| d.insert_temp(id, far - notches * row.max(1.0)));
+    // Claim vertical list dragging from the enclosing movable panel, while its rows retain click senses.
+    let _ = ui.interact(rect, id, Sense::drag());
+    let rect = ui.clip_rect().intersect(rect);
+    let region = ui.ctx().layer_transform_to_global(ui.layer_id()).map_or(rect, |t| t * rect);
+    let mut drag = ui.data(|d| d.get_temp::<Drag>(id));
+    let mut notches = 0.0;
+    for event in ui.input(|i| i.events.clone()) {
+        let egui::Event::Touch { id: finger, phase, pos, .. } = event else { continue };
+        let at = (pos.x as f64, pos.y as f64);
+        match phase {
+            egui::TouchPhase::Start => {
+                if drag.is_none() && region.contains(pos) && ui.ctx().layer_id_at(pos) == Some(ui.layer_id()) {
+                    drag = Some(Drag { finger, motion: Motion::new(at, 6.0), rows: Rows::default() });
+                }
+            }
+            egui::TouchPhase::Move | egui::TouchPhase::End => {
+                if let Some(d) = drag.as_mut().filter(|d| d.finger == finger) {
+                    notches += d.rows.push(d.motion.sample(at), row.max(1.0) as f64);
+                    if phase == egui::TouchPhase::End {
+                        drag = None;
+                    }
+                }
+            }
+            egui::TouchPhase::Cancel => {
+                if drag.is_some_and(|d| d.finger == finger) {
+                    drag = None;
+                }
+            }
+        }
+    }
+    ui.data_mut(|d| {
+        if let Some(drag) = drag {
+            d.insert_temp(id, drag);
+        } else {
+            d.remove::<Drag>(id);
+        }
+    });
     notches
 }
 
@@ -386,7 +423,7 @@ fn setting_noted<R>(
         );
         pad_arrows(ui.painter(), m, pos2(r.max.x - 20.0, r.min.y));
     }
-    if focus && follow {
+    if focus && follow && !m.theme.touch() {
         ui.scroll_to_rect(r, None);
     }
     ui.add_space(8.0);
@@ -458,7 +495,7 @@ fn line_with<R>(
             Stroke::new(1.5, m.theme.color("focus").gamma_multiply(0.85)),
             StrokeKind::Outside,
         );
-        if follow {
+        if follow && !m.theme.touch() {
             ui.scroll_to_rect(r, None);
         }
     }
@@ -680,7 +717,7 @@ pub fn list(
             if on && focus && !dim {
                 pad_badge(ui.painter(), m, pos2(r.max.x - 12.0, r.min.y + 2.0), PAD_CONFIRM);
             }
-            if on && follow {
+            if on && follow && !m.theme.touch() {
                 ui.scroll_to_rect(r, None);
             }
             if resp.clicked() {
@@ -848,7 +885,7 @@ pub fn combo_list(
                         let lit = k == cursor;
                         if lit {
                             ui.painter().rect_filled(r, 2.0, m.theme.color("focus").gamma_multiply(0.45));
-                            if follow {
+                            if follow && !m.theme.touch() {
                                 ui.scroll_to_rect(r, None);
                             }
                         }

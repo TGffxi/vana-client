@@ -912,7 +912,7 @@ const RESOLUTIONS: [[u32; 2]; 17] = [
 ];
 
 /// The Config pages' size (conf2win and its siblings, 366 x 296 at (16, 48)).
-const W: f32 = 366.0;
+pub(super) const W: f32 = 366.0;
 /// The Background row's warning while real shadows are on (ours).
 const WARNING: &str = "Real shadows affected. Performance will be affected.";
 const H: f32 = 296.0;
@@ -1834,7 +1834,7 @@ impl SettingsUi {
         if rows.len() > ROWS {
             gu.scroll_bar(bx, by, bh, rows.len(), ROWS, top);
         }
-        if self.in_game {
+        if self.in_game || cfg!(target_os = "android") {
             gu.bar_site(super::scrollbar::Owner::Settings, bx, by, bh, rows.len(), ROWS, top);
         }
         [x, y, W, H]
@@ -2498,7 +2498,7 @@ impl SettingsUi {
             gu.scroll_bar(bx, by, bh, total, super::modsui::VISIBLE, top);
         }
         // As on the other pages: in game only, and on a short list too (the wheel stays with the screen).
-        if self.in_game {
+        if self.in_game || cfg!(target_os = "android") {
             gu.bar_site(super::scrollbar::Owner::Settings, bx, by, bh, total, super::modsui::VISIBLE, top);
         }
     }
