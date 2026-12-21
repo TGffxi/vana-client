@@ -509,7 +509,8 @@ impl Modern {
                 e,
                 egui::Event::Key {
                     key: egui::Key::ArrowUp | egui::Key::ArrowDown | egui::Key::ArrowLeft | egui::Key::ArrowRight
-                        | egui::Key::PageUp | egui::Key::PageDown | egui::Key::Home | egui::Key::End | egui::Key::Tab,
+                        | egui::Key::PageUp | egui::Key::PageDown | egui::Key::Home | egui::Key::End | egui::Key::Tab
+                        | egui::Key::Enter | egui::Key::Escape,
                     pressed: true, ..
                 }
             ));

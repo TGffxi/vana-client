@@ -16517,7 +16517,13 @@ impl App {
                     (None, Some(p)) => Some((p.x * ppp * k.0, p.y * ppp * k.1 + ptr_dy)),
                 }
             },
-            moved: if finger { tap && i.pointer.primary_clicked() && mine } else { i.pointer.delta() != egui::Vec2::ZERO },
+            moved: if finger {
+                mine && ((tap && i.pointer.primary_clicked())
+                    || (!list_drag && i.pointer.primary_down() && i.pointer.is_decidedly_dragging()
+                        && i.pointer.delta() != egui::Vec2::ZERO))
+            } else {
+                i.pointer.delta() != egui::Vec2::ZERO
+            },
             clicked: i.pointer.primary_clicked() && !swallow && mine && (!finger || tap),
             pressed: i.pointer.primary_pressed() && mine && !list_drag,
             down: i.pointer.primary_down() && mine && !list_drag,

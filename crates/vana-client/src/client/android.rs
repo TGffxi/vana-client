@@ -343,8 +343,12 @@ impl App {
                 self.mouse_button(MouseButton::Left, true, over_ui);
             }
             TouchPhase::Moved => {
-                self.last_cursor = Some(at);
-                self.android_egui_pointer(at, None);
+                // Raw touch coordinates still go to the list accumulator, but a tiny
+                // adjustment of the finger must not drag an egui scroll area or slider.
+                if self.touch_pointer.dragging() {
+                    self.last_cursor = Some(at);
+                    self.android_egui_pointer(at, None);
+                }
             }
             TouchPhase::Ended | TouchPhase::Cancelled => {
                 let Some((release, tap)) = self.touch_pointer.finish(id, phase == TouchPhase::Cancelled) else {

@@ -89,6 +89,11 @@ impl Pointer {
         self.contact.is_some()
     }
 
+    /// Keep a finger stationary for UI purposes until it actually crosses the drag threshold.
+    pub fn dragging(&self) -> bool {
+        self.contact.is_some_and(|c| !c.motion.tap())
+    }
+
     pub fn current(&self) -> Option<(u64, (f64, f64))> {
         self.contact.map(|c| (c.id, c.motion.last))
     }
@@ -118,6 +123,7 @@ mod tests {
         let mut p = Pointer::default();
         assert!(p.start(1, (100.0, 100.0), 6.0));
         assert_eq!(p.sample(1, (101.0, 104.0)), Some(0.0));
+        assert!(!p.dragging());
         assert_eq!(p.finish(1, false), Some(((100.0, 100.0), true)));
         assert!(p.tapped());
         p.mouse();
@@ -130,6 +136,7 @@ mod tests {
         let mut rows = Rows::default();
         p.start(1, (20.0, 300.0), 6.0);
         assert_eq!(rows.push(p.sample(1, (20.0, 285.0)).unwrap(), 10.0), -1.0);
+        assert!(p.dragging());
         assert_eq!(rows.push(p.sample(1, (20.0, 280.0)).unwrap(), 10.0), -1.0);
         assert_eq!(p.finish(1, false), Some(((20.0, 280.0), false)));
         p.start(2, (20.0, 900.0), 6.0);
