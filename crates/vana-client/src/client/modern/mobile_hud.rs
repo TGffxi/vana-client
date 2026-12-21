@@ -179,7 +179,14 @@ mod tests {
         let r=Rect::from_min_size(place(screen,size,Corner::TopLeft,&occupied).unwrap(),size);
         assert!(screen.contains_rect(r) && !occupied.iter().any(|o| o.intersects(r)));
         assert!(r.center().x > 375.0 && r.center().x < 625.0);
-        assert!(r.min.y > 112.0 && r.max.y < 407.0);
+        // The third box occupies the gap between the first two overflow boxes.
+        // Exactly GAP points of clearance is valid; the lower edge may equal
+        // 407.0 in this fixture. Check the actual geometry, not a strict
+        // hard-coded boundary which rejects a correct placement.
+        assert!(r.min.y >= occupied[2].max.y + GAP);
+        assert!(r.max.y <= occupied[3].min.y - GAP);
+        assert!(area(r.intersect(Rect::from_center_size(screen.center(),
+            egui::vec2(screen.width() * 0.26, screen.height() * 0.46)))) > 0.0);
     }
     #[test]
     fn saturated_viewport_keeps_window_reachable() {
