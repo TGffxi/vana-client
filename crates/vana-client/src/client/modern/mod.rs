@@ -47,6 +47,7 @@ mod skin;
 pub use modwin::Click as ModClick;
 mod minor;
 mod modes;
+mod mobile_hud;
 mod paint;
 mod pending;
 pub mod plates;
@@ -150,6 +151,7 @@ pub struct Modern {
     lobby_text: std::cell::Cell<f32>,
     /// The windows' background opacity (config `modern_opacity`).
     opacity: std::cell::Cell<f32>,
+    auto_hud: std::cell::Cell<bool>,
     #[cfg(target_os = "android")]
     ime_bottom: std::cell::Cell<u32>,
     #[cfg(target_os = "android")]
@@ -295,6 +297,7 @@ impl Modern {
             dragging: Default::default(),
             lobby_text: Default::default(),
             opacity: std::cell::Cell::new(0.85),
+            auto_hud: Default::default(),
             #[cfg(target_os = "android")]
             ime_bottom: Default::default(),
             #[cfg(target_os = "android")]
@@ -515,6 +518,7 @@ impl Modern {
     pub fn follow_config_theme(&mut self, ctx: &Context, want: &str, gu: Option<&GameUi>) {
         self.now.set(ctx.input(|i| i.time));
         self.follow_theme(ctx, want);
+        self.auto_hud.set(false);
         if self.theme.mobile_readability() { self.styled = false; }
         self.sync_pointer_mode(ctx);
         self.style_egui(ctx);
@@ -578,6 +582,7 @@ impl Modern {
         self.follow_retail(ctx, gu);
         self.now.set(ctx.input(|i| i.time));
         self.new_frame();
+        self.auto_hud.set(cfg!(target_os = "android") && cfg.android_auto_hud && !w.ui_edit);
         if cfg!(target_os = "android") { cfg.modern_chat_font = cfg.modern_chat_font.max(18.0); }
         let zoom = self.theme.zoom(window, cfg.modern_scale);
         self.sync_pointer_mode(ctx);
@@ -1531,7 +1536,16 @@ impl<'a> Panels<'a> {
 
     /// A panel's place: the saved one, else its default (a bottom-placed panel saved before it had one keeps the
     /// default bottom).
+    fn auto_managed(&self, id: &str) -> bool {
+        self.m.auto_hud.get() && !self.editing && mobile_hud::corner(id).is_some()
+    }
+
     fn place(&self, id: &str) -> Place {
+        if self.auto_managed(id) {
+            let c = mobile_hud::corner(id).unwrap();
+            let (x, y) = mobile_hud::hint(c);
+            return Place { x, y, b: 0.995, float: true, ..Default::default() };
+        }
         // The recasts' window takes the one Timers window's saved place, the buffs' and debuffs' windows steps under it
         // (its sections' order) until they are moved.
         let below = |k: f32| {
@@ -1557,7 +1571,12 @@ impl<'a> Panels<'a> {
     /// The resizable panel's room: its saved width and height, else `size`.
     fn room(&self, id: &str, size: Vec2) -> Vec2 {
         let p = self.place(id);
-        vec2(if p.w > 0.0 { p.w } else { size.x }, if p.h > 0.0 { p.h } else { size.y })
+        let room = vec2(if p.w > 0.0 { p.w } else { size.x }, if p.h > 0.0 { p.h } else { size.y });
+        if self.auto_managed(id) && id == "chat" {
+            vec2(room.x.min(self.ctx.content_rect().width() * 0.49), room.y)
+        } else {
+            room
+        }
     }
 
     /// A panel's top left for its height `h`: held to the panel it is anchored to, else from its place.
@@ -1749,6 +1768,7 @@ impl<'a> Panels<'a> {
         // what it sits on.
         // A mod's place (ui.native.place) fades it too, and its opacity (per-window opacity); faded out, it is
         // not drawn either.
+        let auto = self.auto_managed(id) && o.at.is_none();
         let placed = self.placed.get(id).copied();
         let vis = self.vis(id) * placed.map_or(1.0, |p| p.alpha) * self.opacity.get(id).copied().unwrap_or(1.0);
         // The layout editor shows every panel the modes hide or fade (but what its Show list leaves out).
@@ -1798,7 +1818,16 @@ impl<'a> Panels<'a> {
         // A mod's top left (window pixels, negative from the right or bottom edge) makes it a panel at a fixed point:
         // the player's drag no longer moves it, and its place stays saved.
         let ppp = ctx.pixels_per_point();
-        let at = o.at.or_else(|| {
+        let managed_at = if auto && id != "chat" {
+            let measured = m.rects.borrow().get(id).map(|r| r.size()).unwrap_or(vec2(room.x, 70.0));
+            let others: Vec<Rect> = self.this.iter()
+                .filter(|(k, _)| mobile_hud::corner(k).is_some() && k.as_str() != id)
+                .map(|(_, r)| *r).collect();
+            // The first pass has an estimate; later frames have the real drawn bounds.
+            mobile_hud::place(screen, measured, mobile_hud::corner(id).unwrap(), &others)
+                .or_else(|| Some(on_screen(Rect::from_min_size(self.resolve(key, &place, h), measured), screen)))
+        } else { None };
+        let at = o.at.or(managed_at).or_else(|| {
             let p = placed.filter(|p| p.x.is_some() || p.y.is_some())?;
             let own = self.resolve(key, &place, h);
             let side =
@@ -1875,7 +1904,7 @@ impl<'a> Panels<'a> {
             .order(if id == edit::EDITOR { Order::Foreground } else { Order::Middle })
             .current_pos(pos)
             // The editor's window moves under the editor too (where it is kept: edit.rs toolbar).
-            .movable((at.is_none() && !self.editing && held.is_none()) || id == edit::EDITOR)
+            .movable((!auto && at.is_none() && !self.editing && held.is_none()) || id == edit::EDITOR)
             .interactable(!o.inert || self.editing)
             .constrain(at.is_none() && !exact && held.is_none())
             .show(ctx, |ui| {
@@ -2060,7 +2089,7 @@ impl<'a> Panels<'a> {
         if id == edit::EDITOR && shown.response.dragged() {
             m.edit.borrow_mut().at = Some(shown.response.rect.min);
         }
-        if at.is_some() {
+        if at.is_some() || auto {
             return Some(showing);
         }
         if let Some(d) = held_drag

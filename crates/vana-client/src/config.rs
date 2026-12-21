@@ -573,6 +573,8 @@ pub struct Config {
     pub modern_scale: u32,
     /// How opaque the modern windows' backgrounds are (0.1 ..= 1).
     pub modern_opacity: f32,
+    /// Optional Android HUD corner arrangement, independent of saved manual positions.
+    pub android_auto_hud: bool,
     /// The modern UI's theme by name (assets/modern/themes, or a folder in the themes folder on disk).
     pub modern_theme: String,
     pub modern_places: std::collections::BTreeMap<String, ModernLayout>,
@@ -667,6 +669,8 @@ struct UiBackup {
     version: u32,
     modern_scale: u32,
     modern_opacity: f32,
+    #[serde(default)]
+    android_auto_hud: bool,
     modern_theme: String,
     modern_places: std::collections::BTreeMap<String, ModernLayout>,
     modern_chat_font: f32,
@@ -684,6 +688,7 @@ impl UiBackup {
             version: 1,
             modern_scale: c.modern_scale,
             modern_opacity: c.modern_opacity,
+            android_auto_hud: c.android_auto_hud,
             modern_theme: c.modern_theme.clone(),
             modern_places: c.modern_places.clone(),
             modern_chat_font: c.modern_chat_font,
@@ -702,6 +707,7 @@ impl UiBackup {
         anyhow::ensure!((8.0..=48.0).contains(&self.modern_chat_font), "invalid chat font size");
         c.modern_scale = self.modern_scale;
         c.modern_opacity = self.modern_opacity;
+        c.android_auto_hud = self.android_auto_hud;
         c.modern_theme = self.modern_theme;
         c.modern_places = self.modern_places;
         c.modern_chat_font = self.modern_chat_font;
@@ -1089,6 +1095,7 @@ impl Default for Config {
             modern_ui: cfg!(target_os = "android"),
             modern_scale: 60,
             modern_opacity: 0.85,
+            android_auto_hud: false,
             modern_theme: DEFAULT_THEME.into(),
             modern_places: Default::default(),
             modern_chat_font: 15.0,

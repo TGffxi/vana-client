@@ -45,6 +45,7 @@ pub struct Settings {
     pub modern_ui: bool,
     pub modern_scale: u32,
     pub modern_opacity: u32,
+    pub android_auto_hud: bool,
     pub modern_theme: String,
     /// The mod packs in priority order (the Mods page; config `mods`).
     pub mods: Vec<crate::config::ModRef>,
@@ -98,6 +99,7 @@ impl Settings {
             modern_ui: c.modern_ui,
             modern_scale: c.modern_scale,
             modern_opacity: pct(c.modern_opacity),
+            android_auto_hud: c.android_auto_hud,
             modern_theme: c.modern_theme.clone(),
             mods: crate::modpack::merged(&c.mods, &crate::modpack::folders()),
             reset_places: false,
@@ -140,6 +142,7 @@ impl Settings {
         c.modern_ui = cfg!(target_os = "android") || self.modern_ui;
         c.modern_scale = self.modern_scale;
         c.modern_opacity = self.modern_opacity as f32 / 100.0;
+        c.android_auto_hud = self.android_auto_hud;
         c.modern_theme = self.modern_theme.clone();
         c.mods = self.mods.clone();
         c.gamepad = self.gamepad;
@@ -203,6 +206,7 @@ enum Val {
     ModernUi,
     ModernScale,
     ModernOpacity,
+    AndroidAutoHud,
     ModernTheme,
     EditLayout,
     ResetPlaces,
@@ -743,6 +747,14 @@ fn rows(kind: Kind, tab: usize, in_game: bool, modern: bool) -> &'static [SRow] 
             &[],
             Now,
         ),
+        #[cfg(target_os = "android")]
+        row(
+            "Auto HUD layout",
+            "Arrange supported HUD panels at the screen edges automatically. Off restores your manual layout. The layout editor remains manual.",
+            AndroidAutoHud,
+            &[(0, "Off"), (1, "On")],
+            Now,
+        ),
         row(
             "UI Setup",
             "Each character and job keeps its modern windows. Reset puts this one's back where they started; From \
@@ -1202,6 +1214,7 @@ impl SettingsUi {
             Val::ModernUi => self.s.modern_ui as u32,
             Val::ModernScale => self.s.modern_scale,
             Val::ModernOpacity => self.s.modern_opacity,
+            Val::AndroidAutoHud => self.s.android_auto_hud as u32,
             Val::ResetPlaces => self.s.reset_places as u32,
             Val::EditLayout => self.s.edit_layout as u32,
             Val::Gamepad => self.s.gamepad as u32,
@@ -1278,6 +1291,7 @@ impl SettingsUi {
             Val::ModernUi => self.s.modern_ui = cfg!(target_os = "android") || x != 0,
             Val::ModernScale => self.s.modern_scale = x,
             Val::ModernOpacity => self.s.modern_opacity = x,
+            Val::AndroidAutoHud => self.s.android_auto_hud = x != 0,
             Val::ResetPlaces => self.s.reset_places = x != 0,
             Val::EditLayout => self.s.edit_layout = x != 0,
             Val::Gamepad => self.s.gamepad = x != 0,
