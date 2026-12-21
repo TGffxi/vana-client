@@ -40,9 +40,12 @@ res = setmetatable({
 }, { __index = function() return function() return nil end end })
 storage = { character = { builder = { jobs = {}, modes = {} } } }
 WEEKDAY = 6
+local gear_swapping, set_builder = true, true
 settings = { get = function(k)
   if k == "cap" then return "Auto" end
   if k == "engine" then return false end
+  if k == "on" then return gear_swapping end
+  if k == "builder" then return set_builder end
   return true
 end }
 packets.inject_out = function(d) sent[#sent + 1] = d end
@@ -75,8 +78,16 @@ assert(run.state.built.Cure ~= nuke and run.state.fresh.Cure, "the Cure set not 
 local function cast()
   return core.parse_action({ id = 0x01A, data = packets.build(0x01A, string.pack("<I4I2I2I4fff", 100, 1, 3, 1, 0, 0, 0)) })
 end
--- The window's switch off: nothing is worn.
-assert(run.action(cast()) == nil and #sent == 0, "worn with the switch off")
+-- The actual settings are the only switches. Each must still prevent
+-- automatic equipment changes, but a legacy per-character flag must not.
+gear_swapping = false
+assert(not run.loaded() and run.action(cast()) == nil and #sent == 0,
+  "worn with Gear Swapping off")
+gear_swapping, set_builder = true, false
+assert(not run.loaded() and run.action(cast()) == nil and #sent == 0,
+  "worn with Set Builder off")
+set_builder = true
+storage.character.builder.active = false
 assert(run.active() and run.loaded(), "all built routes automatically enabled")
 -- The cast on Lightsday: Fast Hat (bag index 1) before it, Healer Hat (index 2) after it, and the light obi
 -- (index 6) for Cure on the light day.
