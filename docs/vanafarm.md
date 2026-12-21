@@ -14,3 +14,6 @@ The battle root alone no longer pauses an engaged session; real menus and prompt
 
 ## 0.1.3 — recast fallback
 Each confirmed self-closed skillchain checks every learned matching San spell using fresh recasts. A ready alternative wins immediately; waiting is bounded by the remaining burst window. No mismatched element or downgrade to Ni/Ichi. Bundled stock 0.1.2 sources also migrate automatically; no separate package or automatic permission grants.
+
+## 0.1.4 — weapon skill dispatch
+The EasyFarm reference (BattleState, Executor, AbilityMapper and BattleAbility) uses the normal game command after checking TP and positioning. VanaFarm now independently uses the normal typed-command interface with the current target, after verifying the selected skill, target, TP, and action readiness again. Facing is completed in a separate update when needed. The previous native ability wrapper remains unchanged for other mods. Native WS command logging distinguishes parsing, target resolution and submission. No claim that this alone fixes a native crash without a device crash trace. San handling is unchanged. Reference: https://github.com/EasyFarm/EasyFarm/blob/master/EasyFarm/Classes/Executor.cs

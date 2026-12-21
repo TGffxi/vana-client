@@ -2,6 +2,7 @@
 local session=require("src.session")
 local navigation=require("src.navigation")
 local burst=require("src.burst")
+local weapon=require("src.weapon")
 local san_spells={}
 local function refresh_san()
   san_spells={}
@@ -76,12 +77,25 @@ end
 local function dispatch(a)
   if not a then return true end
   local ok,err=pcall(function()
-    if a.heading then actions.turn(a.heading) end
-    if a.kind=="run" then actions.run_to(a.x,a.z,a.within)
-    elseif a.kind=="stop" then actions.stop()
-    elseif a.kind=="attack" then actions.attack(a.target)
-    elseif a.kind=="ws" then actions.weaponskill(a.id,a.target)
-    elseif a.kind=="mb" then actions.cast(a.id,a.target) end
+    if a.kind=="ws" then
+      local line,why=weapon.prepare(a,game.player(),game.action_ready(),res.ability(a.id),game.usable("ability",a.id))
+      if not line then
+        current.ws_tries=math.max(0,(current.ws_tries or 1)-1)
+        current.ws_due=clock()+0.5
+        status="WS deferred: "..why
+        return
+      end
+      -- Use the same typed-command path as a player's manual weapon skill.
+      -- No redundant target switch, native ability wrapper or simultaneous turn.
+      commands.run(line)
+      status="WS submitted: "..line
+    else
+      if a.heading then actions.turn(a.heading) end
+      if a.kind=="run" then actions.run_to(a.x,a.z,a.within)
+      elseif a.kind=="stop" then actions.stop()
+      elseif a.kind=="attack" then actions.attack(a.target)
+      elseif a.kind=="mb" then actions.cast(a.id,a.target) end
+    end
   end)
   if not ok then
     if current then current.active=false; current.moving=false end

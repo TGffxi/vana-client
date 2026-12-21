@@ -3102,6 +3102,8 @@ fn ability_named(w: &World, name: &str, ids: impl Iterator<Item = u16>) -> Optio
 /// FUN_1007b820: engaged only (else group 7 0x52); records 0..0x1ff; 0x01A category 7. Retail sends ids above
 /// 0xff as id + 0x2000; LSB reads the id as is, so it goes unchanged.
 fn weapon_skill(w: &mut World, args: &[String], mode: Mode) -> Done {
+    log::info!("WS command: name={:?} target={:?} tp={} status={}", args.get(1), args.get(2),
+        w.vitals.map_or(0, |v| v.2), w.my_motion.status);
     if !status_gate(w, 0x7f) {
         return Ok(());
     }
@@ -3111,7 +3113,9 @@ fn weapon_skill(w: &mut World, args: &[String], mode: Mode) -> Done {
     }
     let ws = ability_named(w, args.get(1).ok_or(())?, 0..0x200).ok_or(())?;
     let t = resolve(w, args.get(2).map(String::as_str), false, true, mode).ok_or(())?;
+    log::info!("WS command resolved: id={ws}, target={:#x}", t.0);
     act(w, t, cat::WS, ws as u32);
+    log::info!("WS command submitted: id={ws}");
     Ok(())
 }
 

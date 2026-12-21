@@ -149,3 +149,13 @@ light(1); assert(tick_mb(1.25).id==1)
 cds[1]=30; light(5); assert(tick_mb(5.25).id==3)
 cds[3]=1; light(10); assert(not tick_mb(10.25) and repeat_sc.state:find("recast"))
 cds[3]=0; assert(tick_mb(11.25).id==3)
+
+-- Facing is a separate update before a WS, not a simultaneous native turn.
+local prepare=assert(M.start(p(0,0),20,44,0));prepare.target=7
+local pm=p(0,0,1,1000,7);pm.heading=math.pi
+local pa=tick(prepare,pm,{e(7,1,0,1)},1)
+assert(pa.kind=="turn" and not prepare.ws_tries)
+pm.heading=0
+assert(not tick(prepare,pm,{e(7,1,0,1)},1.1))
+pa=tick(prepare,pm,{e(7,1,0,1)},1.25)
+assert(pa.kind=="ws" and pa.heading==nil and prepare.ws_tries==1)

@@ -913,11 +913,12 @@ fn ensure_bundled_vanagear(root: &Path) {
 fn ensure_bundled_vanafarm(root: &Path) {
     let dir = root.join("vanafarm");
     const FILES: &[(&str, &str, &[&str])] = &[
-        ("src/session.lua", include_str!("../../../assets/mods/vanafarm/src/session.lua"), &["ddc0e8e73ab1a0df64814281be865542ea035395", "185d4adb7fbe908369f97dd64cb3b546a9b7bdf9", "7ef8cb543366996864ed43a8818d1119120a7f3f"]),
+        ("src/session.lua", include_str!("../../../assets/mods/vanafarm/src/session.lua"), &["ddc0e8e73ab1a0df64814281be865542ea035395", "185d4adb7fbe908369f97dd64cb3b546a9b7bdf9", "7ef8cb543366996864ed43a8818d1119120a7f3f", "410b90953ebf955bfd308a4f0a279a3502e4f6b3"]),
         ("src/navigation.lua", include_str!("../../../assets/mods/vanafarm/src/navigation.lua"), &["30757e3ff20371d5b20243371646b9a0778d2a22"]),
-        ("src/burst.lua", include_str!("../../../assets/mods/vanafarm/src/burst.lua"), &["2fab5554429d1503ada9a55ebbcfb143193d9f3e"]),
-        ("init.lua", include_str!("../../../assets/mods/vanafarm/init.lua"), &["d095f5c792d00b67b1955644160c8d5d2a7e70ef", "48b04a90cfab8723f5e4a0329f8152eb752ed927", "8f936266dcaa61d35119339f2895ad1649ad546d"]),
-        ("mod.toml", include_str!("../../../assets/mods/vanafarm/mod.toml"), &["5ccd7d141c5c7d45f605dc77e3113b8b0397ce3f", "54986322141ef0d90b925af0ec4741bb2ae6fc28", "8d4e228f1b02c5575a64fc1f1551bdc2ba813add"]),
+        ("src/burst.lua", include_str!("../../../assets/mods/vanafarm/src/burst.lua"), &["2fab5554429d1503ada9a55ebbcfb143193d9f3e", "b42e72bb79074975725442f3d8abf4f03eb92cdc"]),
+        ("src/weapon.lua", include_str!("../../../assets/mods/vanafarm/src/weapon.lua"), &[]),
+        ("init.lua", include_str!("../../../assets/mods/vanafarm/init.lua"), &["d095f5c792d00b67b1955644160c8d5d2a7e70ef", "48b04a90cfab8723f5e4a0329f8152eb752ed927", "8f936266dcaa61d35119339f2895ad1649ad546d", "0c708a358b611e246bd17dfe89b02f2066b72f3b"]),
+        ("mod.toml", include_str!("../../../assets/mods/vanafarm/mod.toml"), &["5ccd7d141c5c7d45f605dc77e3113b8b0397ce3f", "54986322141ef0d90b925af0ec4741bb2ae6fc28", "8d4e228f1b02c5575a64fc1f1551bdc2ba813add", "1ea98f149587cff12f0ebbf5da5b4b2835f6e3b8"]),
     ];
     // Preflight every owned file. Do not overwrite locally edited add-on code.
     let mut updates = Vec::new();
@@ -962,7 +963,7 @@ mod vanafarm_bundle_tests {
         let _ = std::fs::remove_dir_all(&root);
         ensure_bundled_vanafarm(&root);
         let dir = root.join("vanafarm");
-        assert_eq!(manifest::read(&dir).unwrap().version,"0.1.3");
+        assert_eq!(manifest::read(&dir).unwrap().version,"0.1.4");
         assert!(dir.join("src/burst.lua").is_file());
         std::fs::write(dir.join("init.lua"),"-- user custom").unwrap();
         ensure_bundled_vanafarm(&root);

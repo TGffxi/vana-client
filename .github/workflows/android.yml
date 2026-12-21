@@ -119,6 +119,7 @@ jobs:
           lua5.4 tests/navigation.lua
           lua5.4 tests/session.lua
           lua5.4 tests/burst.lua
+          lua5.4 tests/weapon.lua
       - name: NDK
         run: |
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"

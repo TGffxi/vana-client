@@ -196,6 +196,14 @@ function M.tick(s,p,entities,ready,now,blocked,plan,ws_ready,choose_burst)
       end
     end
     if tp>=1000 and now>=s.ws_due and distance<=4 then
+      -- Finish facing first, then submit on a later tick, as a normal
+      -- player action. Do not count positioning as a weapon-skill attempt.
+      if needs_turn(p,face) then
+        s.ws_due=now+0.25
+        s.turn_due=now+0.8
+        s.state="Preparing weapon skill: facing target"
+        return {kind="turn",heading=face}
+      end
       if ws_ready then
         local usable,why=ws_ready(s.ws)
         if not usable then
@@ -209,7 +217,7 @@ function M.tick(s,p,entities,ready,now,blocked,plan,ws_ready,choose_burst)
       s.last_ws_tp=tp
       s.ws_due=now+3
       s.state=("Weapon skill requested | TP %d"):format(tp)
-      return {kind="ws",id=s.ws,target=s.target,heading=face}
+      return {kind="ws",id=s.ws,target=s.target}
     end
     if needs_turn(p,face) and now>=s.turn_due then
       s.turn_due=now+0.8
