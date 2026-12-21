@@ -1286,7 +1286,7 @@ fn login_window(
     sounds: &mut Vec<crate::audio::Ui>,
     modern: Option<&mut Option<LoginView>>,
     monitor_scale: f32,
-    #[cfg(target_os = "android")] usable_bottom: f32,
+    usable_bottom: f32,
     #[cfg(target_os = "android")] ime: &mut Option<LobbyIme>,
 ) -> Option<LoginChoice> {
     const CHOICES: [LoginChoice; 3] = [LoginChoice::LogIn, LoginChoice::Create, LoginChoice::Exit];
@@ -16894,7 +16894,6 @@ impl App {
                         &mut sounds,
                         modern_ui.then_some(&mut view),
                         ctx.native_pixels_per_point().unwrap_or(1.0),
-                        #[cfg(target_os = "android")]
                         ctx.content_rect().max.y * ctx.pixels_per_point() * self.ui_k.1,
                         #[cfg(target_os = "android")]
                         &mut field_ime,
