@@ -365,7 +365,17 @@ function M.For(who, equipment, opts)
         m.Stats.DUAL_WIELD = nil
       end
     end
-    out[#out + 1] = { Name = n, Mode = m, Slots = slots }
+    if n == "Movement" then
+      m.TimeHour = 12
+      out[#out + 1] = { Name = n, Mode = m, Slots = slots }
+      for _, phase in ipairs({ { "Movement_Twilight", 17 }, { "Movement_Night", 0 } }) do
+        local variant = copy(m)
+        variant.Name, variant.TimeHour = phase[1], phase[2]
+        out[#out + 1] = { Name = phase[1], Mode = variant, Slots = slots }
+      end
+    else
+      out[#out + 1] = { Name = n, Mode = m, Slots = slots }
+    end
   end
 
   -- Job ability sets: what the server reads when the ability goes off, under the ability's own name with spaces taken
@@ -503,7 +513,7 @@ function M.For(who, equipment, opts)
   local bonus = M.Bonus(who)
   for _, o in ipairs(out) do M.LowerCaps(o.Mode, bonus) end
 
-  local standing = { Idle = true, Idle_Regen = true, Idle_Refresh = true, Resting = true, Movement = true }
+  local standing = { Idle = true, Idle_Regen = true, Idle_Refresh = true, Resting = true, Movement = true, Movement_Twilight = true, Movement_Night = true }
   for _, o in ipairs(out) do
     if string.sub(o.Name, 1, 3) == "Tp_" or string.sub(o.Name, 1, 3) == "Ws_" or o.Weaponskill then
       o.Mode.Drawn = true

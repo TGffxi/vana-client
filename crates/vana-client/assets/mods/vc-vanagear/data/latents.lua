@@ -161,4 +161,15 @@ t[22133]={{latent=23,param=288,mod=24,v=100},{latent=23,param=289,mod=24,v=100},
 t[22144]={{latent=23,param=288,mod=24,v=100},{latent=23,param=289,mod=24,v=100},{latent=23,param=291,mod=24,v=100},{latent=23,param=288,mod=26,v=100},{latent=23,param=289,mod=26,v=100},{latent=23,param=291,mod=26,v=100},{latent=23,param=288,mod=73,v=30},{latent=23,param=289,mod=73,v=30},{latent=23,param=291,mod=73,v=30}};
 t[22219]={{latent=23,param=288,mod=23,v=80},{latent=23,param=289,mod=23,v=80},{latent=23,param=291,mod=23,v=80},{latent=23,param=288,mod=25,v=80},{latent=23,param=289,mod=25,v=80},{latent=23,param=291,mod=25,v=80},{latent=23,param=288,mod=28,v=50},{latent=23,param=289,mod=28,v=50},{latent=23,param=291,mod=28,v=50},{latent=23,param=288,mod=30,v=80},{latent=23,param=289,mod=30,v=80},{latent=23,param=291,mod=30,v=80},{latent=23,param=288,mod=73,v=30},{latent=23,param=289,mod=73,v=30},{latent=23,param=291,mod=73,v=30}};
 end)();
+-- Verified movement-time modifiers from LandSandBoat/server sql/item_latents.sql.
+-- Time of day: 1 = 18:00–06:00, 2 = 17:00–07:00. Retail measurements give 24%.
+-- Keep this supplement separate from the generated table above.
+for id, period in pairs({ [14101]=1, [15364]=2, [23320]=2, [23655]=2, [28235]=2, [28256]=2 }) do
+    t[id] = t[id] or {};
+    local found = false;
+    for _, l in ipairs(t[id]) do
+        if l.latent == 26 and l.mod == 76 then found = true; break; end
+    end
+    if not found then t[id][#t[id]+1] = { latent=26, param=period, mod=76, v=24 }; end
+end
 return t;

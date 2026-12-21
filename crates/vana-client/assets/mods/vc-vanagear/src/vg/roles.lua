@@ -18,7 +18,9 @@ roles.Modes = {
     -- counts for both (DMG) with it
     Dt_Physical = { Stats = { PDT = -10, DMG = -10, HP = 0.05, DEF = 0.03, MDT = -2 }, Caps = { PDT = -50, DMG = -50, MDT = -50 } },
     Dt_Magic = { Stats = { MDT = -10, DMG = -10, MEVA = 0.15, MDEF = 0.5, HP = 0.05, PDT = -2 }, Caps = { MDT = -50, DMG = -50, PDT = -50 } },
-    Movement = { Stats = { MOVE_SPEED_GEAR_BONUS = 10 }, Caps = { MOVE_SPEED_GEAR_BONUS = 18 } },
+    -- Equipment movement bonuses are not additive. The movement mode values the largest
+    -- active ordinary gear bonus, including the verified 24% Ninja pieces, not an 18% ceiling.
+    Movement = { Stats = { MOVE_SPEED_GEAR_BONUS = 10 }, Movement = true },
 
     -- fighting
     Tp_Default = {

@@ -1,5 +1,5 @@
 name = "vc-vanagear"
-version = "0.1.19"
+version = "0.1.20"
 description = "For the Vanadreams server: builds every set of your job from the gear you hold (//vg) with vanagear's engine, and swaps gear around your actions from your LuAshitacast profile. Trust gear is the separate vc-vanatrust mod. Turn stock Gearshift off while this one is on."
 permissions = ["packets.read", "packets.write", "automation"]
 
@@ -13,7 +13,7 @@ help = "Runs your LuAshitacast profile for the job you play (in this mod's data 
 type = "bool"
 default = true
 label = "Set Builder"
-help = "Builds every set of your job from the gear you hold (//vg shows them). With Wear These Sets on in that window, it wears them around your actions when no LuAshitacast profile is loaded for the job."
+help = "Builds every set of your job from the gear you hold (//vg shows them). With Wear These Sets on in that window, it wears them around your actions when no LuAshitacast profile is loaded for the job. The VanaGear engine builds separate day, twilight and night Movement sets."
 
 [settings.engine]
 type = "bool"

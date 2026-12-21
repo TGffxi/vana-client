@@ -135,12 +135,17 @@ function M.rate(name, ctx, o, slot)
   if not compiled then return nil end
   local piece = pieces_of.of(o)
   if not piece then return 0 end
+  local vector = score.Vector(piece, slot + 1, compiled, { 0 })
+  if compiled.Movement then return score.Total(compiled, vector) end
   local rate = 0
-  for k, v in pairs(score.Vector(piece, slot + 1, compiled, { 0 })) do rate = rate + (compiled.w[k] or 0) * v end
+  for k, v in pairs(vector) do rate = rate + (compiled.w[k] or 0) * v end
   return rate
 end
 
 local TP_WHEN = {
+  Movement = "daytime movement — 07:00 to 17:00",
+  Movement_Twilight = "dawn/dusk movement — 06:00 to 07:00 and 17:00 to 18:00",
+  Movement_Night = "night movement — 18:00 to 06:00",
   Interim = "while casting — safety gear (spell interruption, damage taken)",
   Precast = "as a spell starts — fast cast and casting gear",
   Tp_Default = "while fighting — your melee TP set (pick Main/Sub in the grid)",

@@ -95,6 +95,8 @@ score.Compile = function(mode)
         end
     end
     c.Drawn = mode.Drawn;
+    c.TimeHour = mode.TimeHour;
+    c.Movement = mode.Movement;
     return c;
 end
 
@@ -102,7 +104,24 @@ end
 -- for and is true now (data\latents.lua): job, level, zone, Dynamis, weapon drawn or sheathed.
 local dynamis = { [39] = true, [40] = true, [41] = true, [42] = true, [134] = true, [135] = true, [185] = true,
     [186] = true, [187] = true, [188] = true, [294] = true, [295] = true, [296] = true, [297] = true };
+-- Vana'diel hours, not the device clock. Unknown time is never treated as nighttime.
+function score.TimeHolds(period, hour)
+    if type(hour) ~= "number" or hour < 0 or hour >= 24 then return false; end
+    if period == 0 then return hour >= 6 and hour < 18; end
+    if period == 1 then return hour < 6 or hour >= 18; end
+    if period == 2 then return hour < 7 or hour >= 17; end
+    return false;
+end
+
+function score.MovementSet(time)
+    local hour = time and time.hour;
+    if score.TimeHolds(1, hour) then return "Movement_Night"; end
+    if score.TimeHolds(2, hour) then return "Movement_Twilight"; end
+    return "Movement";
+end
+
 local function latentHolds(l, mode, who)
+    if l.latent == 26 then return score.TimeHolds(l.param, mode.TimeHour); end
     if (who == nil) then return false; end
     if (l.latent == 8) then return who.Sub == l.param; end
     if (l.latent == 62) then return who.Job == l.param; end
@@ -132,7 +151,19 @@ local function vector(piece, slot, mode, petTypes)
         end
     end
     local s = piece.Server;
-    add(s.mods, 'm');
+    local latents = ((vdata.Latents ~= nil) and vdata.Latents() or {})[piece.Id] or {};
+    local timed_move = false;
+    for _, l in ipairs(latents) do
+        if l.latent == 26 and l.mod == 76 then timed_move = true; end
+    end
+    if timed_move and s.mods and s.mods[76] then
+        -- A static legacy movement entry cannot also count the same time-conditional bonus.
+        local base = {};
+        for mod, value in pairs(s.mods) do if mod ~= 76 then base[mod] = value; end end
+        add(base, 'm');
+    else
+        add(s.mods, 'm');
+    end
     if (s.inslot ~= nil) then
         add(s.inslot[slot - 1], 'm');
     end
@@ -146,8 +177,13 @@ local function vector(piece, slot, mode, petTypes)
         end
     end
     -- latent stats whose condition holds for this set
-    for _, l in ipairs(((vdata.Latents ~= nil) and vdata.Latents() or {})[piece.Id] or {}) do
+    for _, l in ipairs(latents) do
         if (latentHolds(l, mode, mode.Who)) then add({ [l.mod] = l.v }, 'm'); end
+    end
+    -- For Movement, retain individual positive bonuses as a reversible histogram, not a sum.
+    if mode.Movement and (v.m76 or 0) > 0 then
+        v["movement:" .. v.m76] = 1;
+        v.m76 = nil;
     end
     -- membership of a set whose bonus this set values, and the item a set may require
     for _, st in ipairs((mode.setOf ~= nil) and mode.setOf[piece.Id] or {}) do
@@ -176,6 +212,14 @@ local function total(mode, totals)
         end
     end
     local sum = 0;
+    if mode.Movement then
+        local best = 0;
+        for k, count in pairs(all) do
+            local value = tonumber(k:match("^movement:(.+)$"));
+            if value and count > 0 then best = math.max(best, value); end
+        end
+        sum = best * (mode.w.m76 or 0);
+    end
     for k, value in pairs(all) do
         local w = mode.w[k];
         if (w ~= nil) then

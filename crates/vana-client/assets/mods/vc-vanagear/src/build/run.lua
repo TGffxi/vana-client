@@ -8,6 +8,7 @@ local blu = require("src.build.blu")
 local engine = require("src.vg.player")
 local vact = require("src.vg.actions")
 local cache = require("src.build.cache")
+local vgscore = require("src.vg.score")
 
 local M = {}
 
@@ -118,6 +119,11 @@ local function try_load_cache()
   for name in pairs(state.built) do state.fresh[name] = true end
   state.cache_key = gear_cache_key()
   state.queue, state.queue_fill = {}, false
+  if M.H.engine() then
+    for _, name in ipairs({ "Movement", "Movement_Twilight", "Movement_Night" }) do
+      if not state.built[name] then M.want_first(name) end
+    end
+  end
   return true
 end
 
@@ -1201,7 +1207,22 @@ function M.tick()
   local modes = M.modes()
   local running = moving()
   local p = M.H.player() or {}
-  if running or modes.kite or (modes.idle == "speed" and (p.status or 0) == 0) then overlay(pieces, "Movement", "move") end
+  if running or modes.kite or (modes.idle == "speed" and (p.status or 0) == 0) then
+    if M.H.engine() then
+      local name = vgscore.MovementSet(M.H.time())
+      if state.built[name] then
+        -- The scored movement set contains only worthwhile movement slots. Static parsed
+        -- item stats omit time latents, so do not discard the selected conditional boots.
+        for slot, item in pairs(M.pieces(name)) do
+          if slot >= 4 and item.name then pieces[slot] = item end
+        end
+      else
+        M.want_first(name)
+      end
+    else
+      overlay(pieces, "Movement", "move")
+    end
+  end
   if modes.th and p.status == 1 then overlay(pieces, "TH", "th") end
   M.lay_status_sets(pieces, p, modes)
   last_default = name

@@ -763,9 +763,6 @@ fn ensure_bundled_mobile_ui(root: &Path) {
 #[cfg(target_os = "android")]
 fn ensure_bundled_vanagear(root: &Path) {
     let dir = root.join("vc-vanagear");
-    if dir.join("mod.toml").is_file() {
-        return;
-    }
     const FILES: &[(&str, &[u8])] = &[
         ("data/abilities.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/abilities.lua")),
         ("data/augments.lua", include_bytes!("../../../assets/mods/vc-vanagear/data/augments.lua")),
@@ -848,9 +845,55 @@ fn ensure_bundled_vanagear(root: &Path) {
         ("tests/vg_engine.lua", include_bytes!("../../../assets/mods/vc-vanagear/tests/vg_engine.lua")),
         ("tests/vg_plan.lua", include_bytes!("../../../assets/mods/vc-vanagear/tests/vg_plan.lua")),
         ("tests/vg_player.lua", include_bytes!("../../../assets/mods/vc-vanagear/tests/vg_player.lua")),
+        ("tests/vg_movement_time.lua", include_bytes!("../../../assets/mods/vc-vanagear/tests/vg_movement_time.lua")),
         ("tests/window_poll.lua", include_bytes!("../../../assets/mods/vc-vanagear/tests/window_poll.lua")),
         ("mod.toml", include_bytes!("../../../assets/mods/vc-vanagear/mod.toml")),
     ];
+    // Existing stock 0.1.19 installations need the new code too. Check every changed file
+    // against its exact previous Git blob identity (or the new bytes after an interrupted
+    // update). Never overwrite edited files, profiles, settings, built-set data or other mods.
+    if dir.join("mod.toml").is_file() {
+        const OLD: &[(&str, &str)] = &[
+        ("data/latents.lua", "a9a7fb8436cdcb32acf1baba931fb1fd008de0d9"),
+        ("src/vg/roles.lua", "fa48daa909ee50a3ea3c7f376076c8460717b8a8"),
+        ("src/vg/plan.lua", "eace496f6db0248d53b76713047d982c6e02d3b8"),
+        ("src/vg/score.lua", "5ca9264385ccd14fe4f82c241d276fb810a35419"),
+        ("src/vg/player.lua", "2886e132db9b2ff9336756c4caea03a177228ca6"),
+        ("src/build/run.lua", "9cd9ef36474cd031480a1aad8fa7e535930b3099"),
+        ("src/build/cache.lua", "fae657a6363e4789a3e2cc896cfaa5407bf14a5c"),
+        ("src/build/window.lua", "bbca5caa286eb79f67ba7524139ffcb3ec45a3a2"),
+        ("mod.toml", "e9cf715d3fafc8c6096fea6623c56791d551ef90"),
+        ];
+        let blob = |bytes: &[u8]| {
+            let mut ctx = ring::digest::Context::new(&ring::digest::SHA1_FOR_LEGACY_USE_ONLY);
+            ctx.update(format!("blob {}\0", bytes.len()).as_bytes());
+            ctx.update(bytes);
+            ctx.finish().as_ref().iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join("")
+        };
+        let mut updates = Vec::new();
+        for &(rel, prior) in OLD {
+            let Some((_, new)) = FILES.iter().find(|(p, _)| *p == rel) else { return };
+            let path = dir.join(rel);
+            let Ok(existing) = std::fs::read(&path) else { return };
+            if existing.as_slice() == *new { continue; }
+            if blob(&existing) != prior {
+                log::info!("vc-vanagear: custom or different version of {rel}; leaving installation unchanged");
+                return;
+            }
+            updates.push((rel, *new));
+        }
+        // Manifest last. Per-file atomic replace; an interrupted migration can resume.
+        updates.sort_by_key(|(rel, _)| *rel == "mod.toml");
+        for (rel, bytes) in updates {
+            let path = dir.join(rel);
+            let tmp = path.with_extension("bundle-update-tmp");
+            if let Err(e) = std::fs::write(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, &path)) {
+                log::warn!("vc-vanagear update {}: {e}", path.display());
+                return;
+            }
+        }
+        return;
+    }
     for &(rel, bytes) in FILES {
         let path = dir.join(rel);
         if let Some(parent) = path.parent()

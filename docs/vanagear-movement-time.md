@@ -1,0 +1,7 @@
+# VanaGear 0.1.20 — time-aware movement
+
+With Vanagear's Engine and Wear These Sets enabled, precompute Movement (07–17), Movement_Twilight (06–07 and 17–18), and Movement_Night (18–06). Use game.time().hour, not the phone's clock. Unknown time uses the daytime set. Normal Ninja Kyahan are active 18–06; listed extended boots 17–07. The six known movement latents come from LandSandBoat/server sql/item_latents.sql (modifier 76, condition 26, measured 24%). Ordinary gear speed is valued by its largest positive bonus, not a sum or an artificial 18% cap. No movement speed or game rules are changed; the existing gear engine only selects owned equipment. LuAshitacast profiles retain their previous priority. The reference builder (Engine Off) remains unchanged.
+
+Existing stock 0.1.19 installs are updated only if changed source files exactly match the old bundled versions (or new files during interrupted migration). Custom installations are not overwritten. Old non-movement sets and all user profiles/settings are retained. Rebuild once to see all new sets; cached old movement sets are invalidated independently.
+
+Scope: this adds time-condition evaluation and movement variants, not a complete time-dependent optimization of combat, spell and regeneration sets, and not a universal Retail/private server item database. Item records must exist in the builder and be equippable. Verify on the actual server. Sources: https://github.com/LandSandBoat/server/blob/base/sql/item_latents.sql and https://ffxi.gamerescape.com/wiki/Time_of_Day.

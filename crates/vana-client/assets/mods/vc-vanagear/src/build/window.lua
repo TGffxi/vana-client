@@ -39,7 +39,7 @@ local function pace_ui()
 end
 
 local function is_status_set(name)
-  return name == "Idle" or name:match("^Idle_") or name == "Resting" or name == "Movement" or name == "Town"
+  return name == "Idle" or name:match("^Idle_") or name == "Resting" or name:match("^Movement") or name == "Town"
     or name:match("^Dt") or name == "PDT" or name == "MDT" or name == "TH" or name == "Doomed" or name == "Sleeping"
     or name == "Reraise" or name == "HolyWater" or name:match("^PetD") or name == "Idle_Pet" or name == "Idle_Luopan"
     or name == "Idle_Avatar"

@@ -63,7 +63,7 @@ function M.export(built)
       local id = o.pick and o.pick.id
       if id then slots[tostring(slot)] = id end
     end
-    if next(slots) then
+    if next(slots) or (r.engine and name:match("^Movement")) then
       sets[name] = { slots = slots, score = r.score or 0, engine = r.engine == true }
     end
   end
@@ -96,6 +96,14 @@ function M.read_job(state)
   local e = load_db().jobs[job]
   if not e or not e.sets then return nil end
   if not M.sigs_match(e.owned_sig, sig) then return nil end
+  if e.movement_schema ~= 1 then
+    -- Preserve old non-movement sets; the 18%-capped Movement result is obsolete.
+    local sets = {}
+    for name, result in pairs(e.sets) do
+      if not (result.engine and name:match("^Movement")) then sets[name] = result end
+    end
+    return sets
+  end
   return e.sets
 end
 
@@ -105,6 +113,7 @@ function M.write_job(state, built)
   local db = load_db()
   db.jobs[job] = {
     owned_sig = state.owned_sig,
+    movement_schema = 1,
     saved_at = os.time(),
     sets = M.export(built),
   }
