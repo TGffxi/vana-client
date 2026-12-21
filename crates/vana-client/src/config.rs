@@ -575,6 +575,8 @@ pub struct Config {
     pub modern_opacity: f32,
     /// Optional Android HUD corner arrangement, independent of saved manual positions.
     pub android_auto_hud: bool,
+    /// One-time migration of the previous default panel opacity.
+    pub android_readability_migrated: bool,
     /// The modern UI's theme by name (assets/modern/themes, or a folder in the themes folder on disk).
     pub modern_theme: String,
     pub modern_places: std::collections::BTreeMap<String, ModernLayout>,
@@ -1094,8 +1096,9 @@ impl Default for Config {
             mods: Vec::new(),
             modern_ui: cfg!(target_os = "android"),
             modern_scale: 60,
-            modern_opacity: 0.85,
+            modern_opacity: if cfg!(target_os = "android") { 0.94 } else { 0.85 },
             android_auto_hud: false,
+            android_readability_migrated: false,
             modern_theme: DEFAULT_THEME.into(),
             modern_places: Default::default(),
             modern_chat_font: 15.0,
@@ -1199,8 +1202,15 @@ impl Config {
                 }
                 c.android_fps_migrated = true;
             }
+            let migrate_readability = !c.android_readability_migrated;
+            if migrate_readability {
+                if (c.modern_opacity - 0.85).abs() < 0.001 {
+                    c.modern_opacity = 0.94;
+                }
+                c.android_readability_migrated = true;
+            }
             if _safe_to_write && !is_copy() {
-                if recovered || migrate_fps {
+                if recovered || migrate_fps || migrate_readability {
                     if recovered {
                         log::info!("Android UI recovery: restored Modern interface");
                     }

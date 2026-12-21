@@ -465,7 +465,7 @@ impl Modern {
 
     /// The windows' background opacity from the config (Settings' Panel Opacity).
     pub fn set_opacity(&self, o: f32) {
-        self.opacity.set(o.clamp(if cfg!(target_os = "android") { 0.92 } else { 0.1 }, 1.0));
+        self.opacity.set(o.clamp(0.1, 1.0));
     }
 
     #[cfg(target_os = "android")]
@@ -1673,7 +1673,10 @@ impl<'a> Panels<'a> {
 
     /// The host of the tab group `id` is in: the panel it is tabbed into, itself when others are tabbed into it.
     fn host(&self, id: &str) -> Option<String> {
-        if let Some(h) = self.place(id).tab.filter(|h| h != id) {
+        if self.auto_managed(id) {
+            return None;
+        }
+        if let Some(h) = self.place(id).tab.filter(|h| h != id && !self.auto_managed(h)) {
             return Some(h);
         }
         (!self.gone(id) && self.layout.values().any(|p| p.tab.as_deref() == Some(id))).then(|| id.to_string())
@@ -1999,7 +2002,7 @@ impl<'a> Panels<'a> {
                     None => borders::window(m, frame, showing),
                 };
                 back.set(bg, paint::faded(shape, alpha));
-                if !o.resizable {
+                if !o.resizable || auto {
                     return None;
                 }
                 // The glyph sits left of the frame's corner ornament; the whole corner takes the drag.
