@@ -577,6 +577,8 @@ pub struct Config {
     pub android_auto_hud: bool,
     /// One-time migration of the previous default panel opacity.
     pub android_readability_migrated: bool,
+    /// Separate migration for the physical-pixel phone scale (old values compensated desktop DPI).
+    pub android_readable_scale_migrated: bool,
     /// The modern UI's theme by name (assets/modern/themes, or a folder in the themes folder on disk).
     pub modern_theme: String,
     pub modern_places: std::collections::BTreeMap<String, ModernLayout>,
@@ -1099,6 +1101,7 @@ impl Default for Config {
             modern_opacity: if cfg!(target_os = "android") { 0.94 } else { 0.85 },
             android_auto_hud: false,
             android_readability_migrated: false,
+            android_readable_scale_migrated: false,
             modern_theme: DEFAULT_THEME.into(),
             modern_places: Default::default(),
             modern_chat_font: 15.0,
@@ -1209,8 +1212,16 @@ impl Config {
                 }
                 c.android_readability_migrated = true;
             }
+            let migrate_scale = !c.android_readable_scale_migrated;
+            if migrate_scale {
+                // Older Android installs commonly started at 20–40% due to desktop DPI compensation.
+                // Preserve larger user choices and leave the slider fully adjustable after migration.
+                c.modern_scale = c.modern_scale.max(60);
+                c.modern_chat_font = c.modern_chat_font.max(22.0);
+                c.android_readable_scale_migrated = true;
+            }
             if _safe_to_write && !is_copy() {
-                if recovered || migrate_fps || migrate_readability {
+                if recovered || migrate_fps || migrate_readability || migrate_scale {
                     if recovered {
                         log::info!("Android UI recovery: restored Modern interface");
                     }

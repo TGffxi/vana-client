@@ -1,7 +1,7 @@
 name: Android UI integration checks
 on:
   push:
-    branches: [android-ui-integration, android-touch-scroll, android-smartphone-ui]
+    branches: [android-ui-integration, android-touch-scroll, android-smartphone-ui, android-readable-ui]
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   checks:
-    if: github.ref == 'refs/heads/android-ui-integration' || github.ref == 'refs/heads/android-touch-scroll' || github.ref == 'refs/heads/android-smartphone-ui'
+    if: github.ref == 'refs/heads/android-ui-integration' || github.ref == 'refs/heads/android-touch-scroll' || github.ref == 'refs/heads/android-smartphone-ui' || github.ref == 'refs/heads/android-readable-ui'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -52,6 +52,7 @@ jobs:
           cargo test -p vana-client --profile ci-test --locked touch_scroll_tests -- --nocapture
           cargo test -p vana-client --profile ci-test --locked android_ime:: -- --nocapture
           cargo test -p vana-client --profile ci-test --locked mobile_hud:: -- --nocapture
+          cargo test -p vana-client --profile ci-test --locked mobile_readability_tests -- --nocapture
           cargo test -p vana-client --profile ci-test --locked modern:: -- --nocapture
           cargo test -p vana-client --profile ci-test --locked login_form -- --nocapture
           cargo test -p vana-client --profile ci-test --locked android_ui_recovery_tests -- --nocapture
@@ -80,7 +81,7 @@ jobs:
           exit "$failed"
 
   android-package:
-    if: github.ref == 'refs/heads/android-ui-integration' || github.ref == 'refs/heads/android-touch-scroll' || github.ref == 'refs/heads/android-smartphone-ui'
+    if: github.ref == 'refs/heads/android-ui-integration' || github.ref == 'refs/heads/android-touch-scroll' || github.ref == 'refs/heads/android-smartphone-ui' || github.ref == 'refs/heads/android-readable-ui'
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:

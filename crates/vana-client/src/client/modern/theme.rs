@@ -443,12 +443,12 @@ impl Theme {
     pub(super) fn mobile_readability(&mut self) -> bool {
         if !cfg!(target_os = "android") { return false; }
         let old = (self.ui, self.title, self.small, self.rows, self.target, self.pad);
-        self.ui = self.ui.max(20.0);
-        self.title = self.title.max(23.0);
-        self.small = self.small.max(18.0);
-        self.rows = self.rows.max(1.35);
-        self.target = self.target.max(44.0);
-        self.pad = self.pad.min(0.85);
+        self.ui = self.ui.max(24.0);
+        self.title = self.title.max(28.0);
+        self.small = self.small.max(22.0);
+        self.rows = self.rows.max(1.55);
+        self.target = self.target.max(48.0);
+        self.pad = self.pad.min(0.80);
         old != (self.ui, self.title, self.small, self.rows, self.target, self.pad)
     }
 
@@ -517,9 +517,45 @@ impl Theme {
     /// design is not laid across a width narrower than that.
     /// egui multiplies in the monitor's scale, so a 200% panel draws the interface twice as large.
     pub fn zoom(&self, window: [u32; 2], scale: u32) -> f32 {
-        let raw = window[0].min(window[1]) as f32 / 1080.0 * scale as f32 / 100.0;
-        let min = if cfg!(target_os = "android") && scale >= 60 { 0.52 } else { 0.4 };
-        raw.clamp(min, 3.0)
+        (window[0].min(window[1]) as f32 / 1080.0 * scale as f32 / 100.0).clamp(0.4, 3.0)
+    }
+
+    /// Android's UI scale uses physical screen dimensions, not desktop DPI multiplied in twice.
+    /// The full viewport is used even when the keyboard reduces the safe content rectangle.
+    pub(super) fn zoom_for_view(&self, ctx: &egui::Context, window: [u32; 2], scale: u32) -> f32 {
+        if cfg!(target_os = "android") {
+            let native = ctx.native_pixels_per_point().unwrap_or(1.0).max(0.01);
+            let viewport = ctx.viewport_rect().size() * ctx.pixels_per_point();
+            let short = viewport.x.min(viewport.y);
+            mobile_zoom(if short > 1.0 { short } else { window[0].min(window[1]) as f32 }, native, scale)
+        } else {
+            self.zoom(window, scale)
+        }
+    }
+}
+
+fn mobile_zoom(short_px: f32, native: f32, scale: u32) -> f32 {
+    // At 60%, body text occupies about 3% of the short screen side. The setting is
+    // relative to this phone baseline; changing device density cannot shrink the type.
+    let physical = (short_px.max(1.0) / 720.0) * 0.90 * (scale as f32 / 60.0);
+    physical / native.max(0.01)
+}
+
+#[cfg(test)]
+mod mobile_readability_tests {
+    use super::mobile_zoom;
+
+    #[test]
+    fn android_physical_font_size_is_independent_of_density() {
+        for short in [288.0, 480.0, 691.0, 1080.0, 1440.0] {
+            for density in [1.0, 1.5, 2.0, 3.0, 4.0] {
+                let px = mobile_zoom(short, density, 60) * density * 24.0;
+                assert!((px / short - 0.03).abs() < 0.0001);
+                assert!(mobile_zoom(short, density, 80) > mobile_zoom(short, density, 60));
+            }
+        }
+        let px = mobile_zoom(691.0, 3.0, 60) * 3.0 * 24.0;
+        assert!(px >= 20.0 && px <= 22.0);
     }
 }
 

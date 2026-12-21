@@ -530,6 +530,8 @@ pub fn fit(ui: &Ui, s: &str, font: &FontId, w: f32, min_scale: f32) -> (String, 
     if width <= w {
         return (s.to_string(), font.clone());
     }
+    // Phone labels ellipsize earlier instead of silently turning into tiny desktop text.
+    let min_scale = if cfg!(target_os = "android") { min_scale.max(0.90) } else { min_scale };
     let mut steps = FIT_STEPS.iter().copied().filter(|&k| k > min_scale).chain([min_scale]);
     let scale = steps.find(|&k| width * k <= w).unwrap_or(min_scale);
     let small = FontId::new(font.size * scale, font.family.clone());

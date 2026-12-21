@@ -1195,9 +1195,26 @@ fn login_form_geometry(
     (f, [wx, wy, ww, wh])
 }
 
+/// The phone's login may occupy the logo area, rather than being squeezed into the
+/// desktop's lower 40%. Work in the same game-UI coordinates used by pointer hit tests.
+#[cfg(any(target_os = "android", test))]
+fn mobile_login_form_geometry(
+    sw: f32, sh: f32, base_w: f32, base_h: f32, bottom: f32,
+) -> (f32, [f32; 4]) {
+    let margin = (sw.min(sh) * 0.025).clamp(2.0, 16.0);
+    let bottom = bottom.min(sh).max(margin * 3.0);
+    let available = (bottom - 2.0 * margin).max(1.0);
+    let height = (sh * 0.64).min(available);
+    let f = (height / base_h).min((sw - 2.0 * margin).max(1.0) / base_w);
+    let (ww, wh) = (base_w * f, base_h * f);
+    let x = (sw - ww) * 0.5;
+    let y = (bottom - margin - wh).max(margin);
+    (f, [x, y, ww, wh])
+}
+
 #[cfg(test)]
 mod login_viewport_tests {
-    use super::login_form_geometry;
+    use super::{login_form_geometry, mobile_login_form_geometry};
 
     #[test]
     fn login_form_fits_short_and_high_dpi_viewports() {
@@ -1211,6 +1228,25 @@ mod login_viewport_tests {
                     let (f, [x, y, w, h]) = login_form_geometry(sw, sh, 520.0, h, dpi * 1.5, bottom);
                     assert!(f > 0.0);
                     assert!(x >= 0.0 && y >= 0.0 && x + w <= sw && y + h <= bottom);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn mobile_login_is_visibly_larger_and_keyboard_safe() {
+        for (sw, sh) in [(1536.0, 691.0), (2400.0, 1080.0), (854.0, 480.0), (640.0, 288.0)] {
+            for n in [5, 6] {
+                let h = 52.0 + (n + 1) as f32 * 20.0;
+                let (old, _) = login_form_geometry(sw, sh, 520.0, h, 5.0, sh * 0.95);
+                let (new, [x, y, w, h2]) = mobile_login_form_geometry(sw, sh, 520.0, h, sh * 0.95);
+                assert!(new >= old * 1.3, "phone login must be materially larger");
+                assert!(x >= 0.0 && y >= 0.0 && x + w <= sw && y + h2 <= sh * 0.95);
+                for fraction in [0.35, 0.50, 0.65] {
+                    let bottom = sh * fraction;
+                    let (f, [x, y, w, h]) = mobile_login_form_geometry(sw, sh, 520.0, h, bottom);
+                    assert!(f > 0.0 && x >= 0.0 && y >= 0.0);
+                    assert!(x + w <= sw && y + h <= bottom);
                 }
             }
         }
@@ -1250,6 +1286,7 @@ fn login_window(
     sounds: &mut Vec<crate::audio::Ui>,
     modern: Option<&mut Option<LoginView>>,
     monitor_scale: f32,
+    #[cfg(target_os = "android")] usable_bottom: f32,
     #[cfg(target_os = "android")] ime: &mut Option<LobbyIme>,
 ) -> Option<LoginChoice> {
     const CHOICES: [LoginChoice; 3] = [LoginChoice::LogIn, LoginChoice::Create, LoginChoice::Exit];
@@ -1293,6 +1330,15 @@ fn login_window(
         [strip[1], version_y].into_iter().filter(|&y| y > sh * 0.25 && y <= sh).fold(sh * 0.95, f32::min)
     });
     let preferred_scale = if modern.is_some() { 1.5 * monitor_scale } else { 1.0 };
+    #[cfg(target_os = "android")]
+    let (f, [wx, wy, ww, wh]) = if modern.is_some() {
+        // Leave the help strip below the form even if the IME is open.
+        let safe = bottom.min(usable_bottom - sh * 0.055);
+        mobile_login_form_geometry(sw, sh, base_w, base_h, safe)
+    } else {
+        login_form_geometry(sw, sh, base_w, base_h, preferred_scale, bottom)
+    };
+    #[cfg(not(target_os = "android"))]
     let (f, [wx, wy, ww, wh]) = login_form_geometry(sw, sh, base_w, base_h, preferred_scale, bottom);
     let row = |i: usize| wy + 14.0 * f + i as f32 * pitch * f;
     let field_rect = |i: usize| {
@@ -16837,6 +16883,8 @@ impl App {
                         modern_ui.then_some(&mut view),
                         ctx.native_pixels_per_point().unwrap_or(1.0),
                         #[cfg(target_os = "android")]
+                        ctx.content_rect().max.y * ctx.pixels_per_point() * self.ui_k.1,
+                        #[cfg(target_os = "android")]
                         &mut field_ime,
                     );
                     #[cfg(target_os = "android")]
@@ -16867,6 +16915,7 @@ impl App {
                     let form_top = view.as_ref().map_or(f32::MAX, |v| v.frame[1] - 10.0);
                     let place = |frame: [f32; 4], mut r: [f32; 4]| {
                         r[1] -= (frame[1] + frame[3] - form_top).max(0.0);
+                        if cfg!(target_os = "android") { r[1] = r[1].max(0.0); }
                         r
                     };
                     let lift = |r: [f32; 4]| place(r, r);

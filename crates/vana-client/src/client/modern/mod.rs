@@ -583,8 +583,8 @@ impl Modern {
         self.now.set(ctx.input(|i| i.time));
         self.new_frame();
         self.auto_hud.set(cfg!(target_os = "android") && cfg.android_auto_hud && !w.ui_edit);
-        if cfg!(target_os = "android") { cfg.modern_chat_font = cfg.modern_chat_font.max(18.0); }
-        let zoom = self.theme.zoom(window, cfg.modern_scale);
+        if cfg!(target_os = "android") { cfg.modern_chat_font = cfg.modern_chat_font.max(20.0); }
+        let zoom = self.theme.zoom_for_view(ctx, window, cfg.modern_scale);
         self.sync_pointer_mode(ctx);
         if (zoom - self.zoom).abs() > 0.001 {
             ctx.set_zoom_factor(zoom);
@@ -1840,7 +1840,11 @@ impl<'a> Panels<'a> {
                 |v: Option<f32>, edge: f32, own: f32| v.map_or(own, |v| if v < 0.0 { edge + v / ppp } else { v / ppp });
             Some(pos2(side(p.x, screen.max.x, own.x), side(p.y, screen.max.y, own.y)))
         });
-        let mobile_scroll = cfg!(target_os = "android") && o.mobile_scroll && !auto;
+        // In addition to addon dialogs, oversized focused built-in windows need a reachable
+        // body. Leave passive HUD, exact-height layouts and nested normal-sized lists alone.
+        let mobile_scroll = cfg!(target_os = "android") && !auto && !o.inert
+            && (o.mobile_scroll || (self.focus == Some(id) && o.height.is_none() && !o.resizable
+                && (h > screen.height() * 0.82 || room.x > screen.width())));
         let mut pos = at.unwrap_or_else(|| self.resolve(key, &place, h));
         if mobile_scroll {
             // Fixed and popup windows also respect the keyboard-safe viewport. Keep a little

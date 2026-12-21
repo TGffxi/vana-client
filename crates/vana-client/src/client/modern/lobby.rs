@@ -28,7 +28,7 @@ pub enum LoginErrorAck {
 impl Modern {
     /// egui's zoom for the window's shorter side and the Interface Size, as the game's layer sets it.
     fn zoom_to(&mut self, ctx: &Context, window: [u32; 2], scale: u32) {
-        let zoom = self.theme.zoom(window, scale);
+        let zoom = self.theme.zoom_for_view(ctx, window, scale);
         if (zoom - self.zoom).abs() > 0.001 {
             ctx.set_zoom_factor(zoom);
             self.zoom = zoom;
@@ -104,7 +104,14 @@ impl Modern {
         p.add(super::borders::window(self, "window_normal", frame));
         let blink = (ctx.input(|i| i.time) * 2.0) as i64 % 2 == 0;
         // Text sized to the fields (the retail-sized form drew it far too small).
-        let size = v.fields.first().map_or(self.theme.small, |f| (pt(f.0).height() * 0.46).max(self.theme.small));
+        let size = v.fields.first().map_or(self.theme.small, |f| {
+            let h = pt(f.0).height();
+            if cfg!(target_os = "android") {
+                (h * 0.60).max(self.theme.small).min(h * 0.82)
+            } else {
+                (h * 0.46).max(self.theme.small)
+            }
+        });
         self.lobby_text.set(size);
         let font = FontId::proportional(size);
         for (i, (r, label, text, hint)) in v.fields.iter().enumerate() {
@@ -527,8 +534,9 @@ impl Modern {
         let size = self.lobby_text.get().max(self.theme.small);
         let screen = ctx.content_rect();
         // Retail's strip, made tall enough for the text; its ends past the screen's sides.
-        let cy = (strip[1] + strip[3] / 2.0) / (k * ui_k.1);
         let h = (strip[3] / (k * ui_k.1)).max(size * 1.7).round();
+        let cy = (strip[1] + strip[3] / 2.0) / (k * ui_k.1);
+        let cy = if cfg!(target_os = "android") { cy.min(screen.max.y - h * 0.5) } else { cy };
         let r =
             egui::Rect::from_min_max(pos2(screen.min.x - 24.0, cy - h / 2.0), pos2(screen.max.x + 24.0, cy + h / 2.0));
         let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::unique("modern help bar")));
@@ -756,7 +764,9 @@ impl Modern {
 
 /// A list row in the pack's art, lit on the cursor; its response.
 fn pick_row(ui: &mut Ui, m: &Modern, text: &str, on: bool, live: bool) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(W - 14.0, 28.0), if live { Sense::click() } else { Sense::hover() });
+    let row_h = if cfg!(target_os = "android") { m.theme.row(28.0) } else { 28.0 };
+    let width = if cfg!(target_os = "android") { (W - 14.0).min(ui.available_width()) } else { W - 14.0 };
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, row_h), if live { Sense::click() } else { Sense::hover() });
     let face = match () {
         _ if on => "controls/list_row_selected",
         _ if live && resp.hovered() => "controls/list_row_hover",
@@ -1017,7 +1027,7 @@ const SELECT_ROW: f32 = 54.0;
 /// One character: the name in its colour and the job and level at the right, the race and area under them.
 fn row(ui: &mut Ui, m: &Modern, r: &super::super::select::RowView, on: bool, focused: bool) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(
-        vec2(W - 14.0, m.theme.row(SELECT_ROW)),
+        vec2(if cfg!(target_os = "android") { (W - 14.0).min(ui.available_width()) } else { W - 14.0 }, m.theme.row(SELECT_ROW)),
         if focused { Sense::click() } else { Sense::hover() },
     );
     let face = match () {
@@ -1027,7 +1037,7 @@ fn row(ui: &mut Ui, m: &Modern, r: &super::super::select::RowView, on: bool, foc
     };
     super::rows::face(ui.painter(), m, rect, face, Color32::WHITE);
     let [_, race, job, level, area] = &r.info;
-    let top = rect.min.y + 18.0;
+    let top = if cfg!(target_os = "android") { rect.min.y + rect.height() * 0.29 } else { rect.min.y + 18.0 };
     let strong = FontId::new(m.theme.title * 1.15, FontFamily::Name(super::STRONG.into()));
     // The job and the race whole; the name and the area fitted beside them.
     let job_r = ui.painter().text(
@@ -1039,7 +1049,7 @@ fn row(ui: &mut Ui, m: &Modern, r: &super::super::select::RowView, on: bool, foc
     );
     let (name, strong) = super::kit::fit(ui, &r.name, &strong, job_r.min.x - 10.0 - rect.min.x - 24.0, 0.8);
     ui.painter().text(pos2(rect.min.x + 24.0, top), Align2::LEFT_CENTER, name, strong, tint(m, r.tint));
-    let low = rect.max.y - 15.0;
+    let low = if cfg!(target_os = "android") { rect.max.y - rect.height() * 0.27 } else { rect.max.y - 15.0 };
     let race_r = ui.painter().text(
         pos2(rect.min.x + 24.0, low),
         Align2::LEFT_CENTER,
