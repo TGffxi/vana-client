@@ -2,7 +2,7 @@
 package.path="./?.lua;./?/init.lua;"..package.path
 local panel=require("src.panel")
 local keys=require("src.keys")
-local cfg={on=true}
+local cfg={on=true,floating_sticks=false}
 local callbacks,rects,pressed,held={},{},{},{}
 local touch,mouse
 local mode="field"
@@ -103,5 +103,47 @@ assert(e("end",40,sx,sy))
 assert(not e("start",41,sx,sy))
 for _,r in pairs(rects)do assert(not panel.intersects(r,mobile_regions[1]))end
 mobile_regions=nil;frame()
+-- Floating default: neutral on contact, two independently owned screen halves.
+cfg.floating_sticks=nil
+callbacks.settings_changed();frame()
+assert(not rects.tc2_move and not rects.tc2_cam)
+local function free_point(right)
+  local first,last=right and 640 or 0,right and 1280 or 640
+  for y=35,455,20 do
+    for x=first+30,last-20,20 do
+      local free=true
+      for _,p in ipairs(obstacles)do if panel.contains(p,x,y)then free=false end end
+      for _,p in pairs(rects)do if panel.contains(p,x,y)then free=false end end
+      if free then return x,y end
+    end
+  end
+  error("no free touch point")
+end
+local lx,ly=free_point(false);local rx,ry=free_point(true)
+assert(not e("start",50,40,680))
+assert(not e("start",51,lx,ly,true))
+assert(e("start",52,lx,ly));assert(e("start",53,rx,ry))
+frame();check_clear()
+local lcx,lcy,lr=centre("move");local rcx,rcy,rr=centre("cam")
+assert(lcx==lx and lcy==ly and rcx==rx and rcy==ry)
+assert(lr.w>=720*0.33 and rr.w>=720*0.33)
+assert(not e("start",54,lx,ly))
+assert(e("move",52,lx,ly-lr.h*0.4));assert(e("move",53,rx+rr.w*0.4,ry))
+frame();assert(held.numpad8 and held.right)
+-- Even across the midline, the original finger remains assigned to movement.
+assert(e("move",52,900,ly));frame();assert(held.numpad6 and held.right)
+assert(e("cancel",52,lx,ly));frame();assert(not held.numpad6 and held.right)
+assert(not rects.tc2_move and rects.tc2_cam)
+assert(e("end",53,rx,ry));frame();check_clear()
+assert(not rects.tc2_move and not rects.tc2_cam)
+-- A native HUD appearing over the contact releases the owned keys.
+assert(e("start",55,lx,ly));assert(e("move",55,lx,ly-100));frame();assert(held.numpad8)
+mobile_regions={{x=lx-5,y=ly-5,w=10,h=10}}
+frame();check_clear();assert(not rects.tc2_move)
+assert(e("end",55,lx,ly));assert(not e("start",56,lx,ly))
+mobile_regions=nil;frame()
+-- Native menu navigation remains fixed, not a full-screen floating capture.
+mode="menu";frame();assert(not rects.tc2_move and rects.tc2_cam)
+mode="typing";frame();check_clear();assert(next(rects)==nil)
 callbacks.logout();check_clear();assert(next(rects)==nil)
-print("Touch Controls 2.2: layout, native macros, target keys, multitouch, menu repeat, chat and cancellation passed")
+print("Touch Controls 2.3: fixed and floating layout, native macros, target keys, multitouch, menu repeat, chat and cancellation passed")

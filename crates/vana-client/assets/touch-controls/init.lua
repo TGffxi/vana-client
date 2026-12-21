@@ -6,7 +6,7 @@ local macro_row="ctrl"
 local protected={}
 local claims={}
 local sticks={move={x=0,y=0},cam={x=0,y=0}}
-local last_mode,last_sig
+local last_mode,last_sig,last_w,last_h
 local drawn={}
 local last_drag=false
 local function cfg(k,default) local v=settings.get(k);if v==nil then return default end;return v end
@@ -53,7 +53,7 @@ local function protected_rects()
 end
 local function stop()
   keys.clear_all()
-  for _,s in pairs(sticks) do s.x,s.y,s.finger=0,0,nil end
+  for _,s in pairs(sticks) do s.x,s.y,s.finger,s.rect=0,0,nil,nil end
   -- Keep claimed ids until release, but invalidate their actions on a context switch.
   for _,c in pairs(claims) do c.invalid=true end
 end
@@ -67,9 +67,9 @@ local function draw()
   local bg={22,30,44,math.floor(alpha)}
   local line={167,190,218,math.floor(math.max(70,alpha))}
   for _,zone in ipairs({"move","cam"}) do
-    local r=layout[zone]
+    local s=sticks[zone]
+    local r=s.rect or layout[zone]
     if r then
-      local s=sticks[zone]
       local id="tc2_"..zone
       local spec={x=r.x,y=r.y,w=r.w,h=r.h,round=r.r,colour=lite and line or bg,top=true}
       if lite then spec.line=2 end
@@ -100,7 +100,7 @@ local function clear_draw()
   drawn={}
 end
 local function signature(w,h,mode,rects,sc)
-  local s={w,h,mode,sc.move,sc.cam,sc.btns,tostring(sc.macros),sc.macro_scale,tostring(cfg("lite",true)),cfg("opacity",62)}
+  local s={w,h,mode,sc.move,sc.cam,sc.btns,tostring(sc.macros),sc.macro_scale,tostring(sc.floating),tostring(cfg("lite",true)),cfg("opacity",62)}
   for _,r in ipairs(rects) do
     s[#s+1]=r.x;s[#s+1]=r.y;s[#s+1]=r.w;s[#s+1]=r.h
   end
@@ -110,15 +110,21 @@ local function update_layout(mode)
   local screen=hud.screen()
   protected=protected_rects()
   local sc={move=cfg("move_scale",100)/100,cam=cfg("cam_scale",100)/100,btns=cfg("btns_scale",100)/100,
-    macros=cfg("show_macros",true),macro_scale=cfg("macro_scale",100)/100}
+    macros=cfg("show_macros",true),macro_scale=cfg("macro_scale",100)/100,
+    floating=cfg("floating_sticks",true)}
   local sig=signature(screen.width,screen.height,mode,protected,sc)
   if last_sig~=sig then
     -- Never move a held control underneath a finger. If a panel moves over it, release instead.
     if next(claims) and last_sig~=nil then
-      local overlap=false
+      local overlap=screen.width~=last_w or screen.height~=last_h
       for _,c in pairs(claims) do
         if not c.invalid and c.rect then
-          for _,r in ipairs(protected) do if panel.intersects(c.rect,r) then overlap=true end end
+          for _,r in ipairs(protected) do
+            -- Floating visuals may extend over an already visible panel; only
+            -- cancel if the initial contact itself is covered by a new panel.
+            if (c.floating and panel.contains(r,c.rect.cx,c.rect.cy))
+              or (not c.floating and panel.intersects(c.rect,r)) then overlap=true end
+          end
         end
       end
       if not overlap then return end
@@ -126,11 +132,12 @@ local function update_layout(mode)
     end
     layout=panel.layout(screen.width,screen.height,protected,mode,sc,keys.buttons)
     last_sig=sig
+    last_w,last_h=screen.width,screen.height
     draw()
   end
 end
 local function start(id,x,y,blocked)
-  if blocked or not active() or input.typing() then return false end
+  if blocked or claims[id] or not active() or input.typing() then return false end
   local mode=context()
   if mode~=last_mode then return false end
   -- Recheck live native UI, not just last frame's hit boxes.
@@ -143,6 +150,21 @@ local function start(id,x,y,blocked)
       claims[id]={kind="macro",rect=b,mode=mode,row=macro_row}
       return true
     end
+  end
+  -- In field mode the initial touch chooses the half, then owns that stick
+  -- until release; crossing the centre cannot steal the other thumb.
+  -- Do not intercept mouse clicks or native menu interactions.
+  if mode=="field" and cfg("floating_sticks",true) then
+    if id=="mouse" then return false end
+    local screen=hud.screen()
+    local z=x<screen.width/2 and "move" or "cam"
+    local s=sticks[z]
+    if s.finger then return false end
+    local r=panel.floating_stick(screen.width,screen.height,z,x,y,cfg(z.."_scale",100)/100)
+    if not r then return false end
+    s.finger,s.x,s.y,s.rect=id,0,0,r
+    claims[id]={kind="stick",zone=z,rect=r,mode=mode,floating=true}
+    return true
   end
   for _,z in ipairs({"move","cam"}) do
     local r=layout[z]
@@ -171,7 +193,7 @@ local function finish(id,x,y,cancelled)
   if c.kind=="stick" then
     local s=sticks[c.zone]
     if s.finger==id then
-      s.x,s.y,s.finger=0,0,nil
+      s.x,s.y,s.finger,s.rect=0,0,nil,nil
       keys.clear(keys[c.zone])
       if c.zone=="cam" then keys.reset_nav() end
     end

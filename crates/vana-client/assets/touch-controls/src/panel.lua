@@ -125,12 +125,23 @@ function M.layout(W,H,protected,mode,scales,buttons)
     tray()
     out.cam=stick("cam",true)
   else
-    out.move=stick("move",false)
-    out.cam=stick("cam",true)
+    if not scales.floating then
+      out.move=stick("move",false)
+      out.cam=stick("cam",true)
+    end
     tray()
     macros()
   end
   return out
+end
+-- A field stick is anchored at the initial touch, even near a screen edge.
+-- The visual circle may clip at the edge; its vector origin must never move.
+function M.floating_stick(W,H,zone,x,y,scale)
+  if W<240 or H<180 or x<0 or y<0 or x>=W or y>=H then return nil end
+  if (x<W/2 and zone~="move") or (x>=W/2 and zone~="cam") then return nil end
+  local side=math.floor(clamp(H*0.34*(scale or 1),H*0.20,math.min(H*0.48,W*0.48)))
+  local r=side/2
+  return {x=x-r,y=y-r,w=side,h=side,cx=x,cy=y,r=r}
 end
 function M.stick_hit(r,x,y)
   return r and (x-r.cx)^2+(y-r.cy)^2<=r.r*r.r

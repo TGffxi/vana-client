@@ -1,5 +1,5 @@
 name = "Touch Controls"
-version = "2.2.0"
+version = "2.3.0"
 description = "Modern direct-screen Android controls: two sticks, distinct Num0 and Tab targeting, context navigation and chat-safe touch zones."
 permissions = ["input.capture", "ui.native"]
 
@@ -8,6 +8,12 @@ type = "bool"
 default = true
 label = "Touch Controls"
 help = "Enable the transparent screen controls. The chat and native panels remain touchable."
+
+[settings.floating_sticks]
+type = "bool"
+default = true
+label = "Floating Sticks"
+help = "In the field, touch free space on the left to move or right to look. Sticks appear under your thumbs. Menus retain a fixed navigation stick."
 
 [settings.lite]
 type = "bool"
@@ -31,7 +37,7 @@ min = 60
 max = 160
 step = 5
 label = "Move: Scale"
-help = "Movement stick size."
+help = "Movement stick size. Floating default is 34% of screen height."
 
 [settings.cam_scale]
 type = "int"
