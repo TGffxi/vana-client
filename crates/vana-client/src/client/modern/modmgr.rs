@@ -42,7 +42,7 @@ impl Cols {
 
     fn of(ctx: &egui::Context) -> Cols {
         let room = ctx.content_rect().width() - NARROW_ROOM;
-        if room >= LIST_W + 16.0 + PAGE_W {
+        if !cfg!(target_os = "android") && room >= LIST_W + 16.0 + PAGE_W {
             return Cols::WIDE;
         }
         let w = room.min(PAGE_W);

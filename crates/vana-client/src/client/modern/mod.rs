@@ -454,7 +454,7 @@ impl Modern {
 
     /// The windows' background opacity from the config (Settings' Panel Opacity).
     pub fn set_opacity(&self, o: f32) {
-        self.opacity.set(o.clamp(0.1, 1.0));
+        self.opacity.set(o.clamp(if cfg!(target_os = "android") { 0.92 } else { 0.1 }, 1.0));
     }
 
     /// egui's widgets (scroll bars, the few plain labels) in the theme's colours, set once per theme.
@@ -476,8 +476,8 @@ impl Modern {
                 // Scroll bars always shown where a list is longer than its room (egui's float hidden until hovered),
                 // in the pack's colours.
                 s.spacing.scroll = egui::style::ScrollStyle {
-                    bar_width: 8.0,
-                    handle_min_length: 24.0,
+                    bar_width: if cfg!(target_os = "android") { 13.0 } else { 8.0 },
+                    handle_min_length: if cfg!(target_os = "android") { 36.0 } else { 24.0 },
                     foreground_color: false,
                     ..egui::style::ScrollStyle::solid()
                 };
@@ -501,6 +501,7 @@ impl Modern {
     pub fn follow_config_theme(&mut self, ctx: &Context, want: &str, gu: Option<&GameUi>) {
         self.now.set(ctx.input(|i| i.time));
         self.follow_theme(ctx, want);
+        if self.theme.mobile_readability() { self.styled = false; }
         self.sync_pointer_mode(ctx);
         self.style_egui(ctx);
         if let Some(gu) = gu {
@@ -563,6 +564,7 @@ impl Modern {
         self.follow_retail(ctx, gu);
         self.now.set(ctx.input(|i| i.time));
         self.new_frame();
+        if cfg!(target_os = "android") { cfg.modern_chat_font = cfg.modern_chat_font.max(18.0); }
         let zoom = self.theme.zoom(window, cfg.modern_scale);
         self.sync_pointer_mode(ctx);
         if (zoom - self.zoom).abs() > 0.001 {
@@ -573,6 +575,7 @@ impl Modern {
         if let Some(s) = w.lua.skin_since(self.skin_ver.get()) {
             self.apply_skin(ctx, &s);
         }
+        if self.theme.mobile_readability() { self.styled = false; }
         self.style_egui(ctx);
         // The game's keys are not egui's: Tab (targeting) must not walk egui's focus onto a widget for Enter or Space
         // (talking, a door) to press it (a chat tab switched by itself). Nothing here keeps the keyboard focus.

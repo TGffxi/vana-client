@@ -216,6 +216,19 @@ pub struct Theme {
     /// pressed (`Theme::control`).
     pub rows: f32,
     pub target: f32,
+    /// Mobile minimums survive legacy themes and mod metrics. Larger user sizes stay.
+    pub(super) fn mobile_readability(&mut self) -> bool {
+        if !cfg!(target_os = "android") { return false; }
+        let old = (self.ui, self.title, self.small, self.rows, self.target, self.pad);
+        self.ui = self.ui.max(20.0);
+        self.title = self.title.max(23.0);
+        self.small = self.small.max(18.0);
+        self.rows = self.rows.max(1.35);
+        self.target = self.target.max(44.0);
+        self.pad = self.pad.min(0.85);
+        old != (self.ui, self.title, self.small, self.rows, self.target, self.pad)
+    }
+
     /// Whether a finger is what points now (`Theme::touch`).
     finger: std::cell::Cell<bool>,
     /// The theme's own sizes (`SIZES` order), under the mods' (ui.skin.metric).
@@ -504,7 +517,9 @@ impl Theme {
     /// design is not laid across a width narrower than that.
     /// egui multiplies in the monitor's scale, so a 200% panel draws the interface twice as large.
     pub fn zoom(&self, window: [u32; 2], scale: u32) -> f32 {
-        (window[0].min(window[1]) as f32 / 1080.0 * scale as f32 / 100.0).clamp(0.4, 3.0)
+        let raw = window[0].min(window[1]) as f32 / 1080.0 * scale as f32 / 100.0;
+        let min = if cfg!(target_os = "android") && scale >= 60 { 0.52 } else { 0.4 };
+        raw.clamp(min, 3.0)
     }
 }
 

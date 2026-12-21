@@ -76,7 +76,7 @@ fn default_room(ctx: &egui::Context) -> Vec2 {
 /// A screen narrower than this gives the chat window its whole width.
 const NARROW: f32 = 700.0;
 /// The font sizes the settings offer.
-const FONT_SIZES: std::ops::RangeInclusive<f32> = 10.0..=32.0;
+const FONT_SIZES: std::ops::RangeInclusive<f32> = (if cfg!(target_os = "android") { 18.0 } else { 10.0 })..=32.0;
 /// The tab row's height and the gap under it.
 const TAB_H: f32 = 26.0;
 /// How far the chat line's box reaches over its row, above and below.

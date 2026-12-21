@@ -2533,7 +2533,7 @@ pub fn draw(p: &mut Panels, w: &mut World) {
     // at a time: the list of pages, then the page it opens with a way back, and no details or key help.
     let full_w = NAV_W + 32.0 + page_w + 16.0 + DETAIL_W;
     let room = p.ctx.content_rect().width() - NARROW_ROOM;
-    let narrow = room < full_w;
+    let narrow = cfg!(target_os = "android") || room < full_w;
     // There the Mods and Controller windows it opens stand in its place, not over it: with both drawn a tap or a
     // drag meant for the one in front went to this one behind it.
     if narrow && (super::modmgr::shown(w) || super::padwin::shown(w)) {
@@ -2778,7 +2778,7 @@ pub fn sample(p: &mut Panels, s: &SettingsUi) {
     // The narrow form as `draw` has it: FFXI_SHOT_PAGES its list of pages, else the page.
     let full_w = NAV_W + 32.0 + PAGE_W + 16.0 + DETAIL_W;
     let room = p.ctx.content_rect().width() - NARROW_ROOM;
-    let narrow = room < full_w;
+    let narrow = cfg!(target_os = "android") || room < full_w;
     let page_w = if narrow { PAGE_W.min(room) } else { PAGE_W };
     let pages = narrow && std::env::var_os("FFXI_SHOT_PAGES").is_some();
     p.panel(
