@@ -19,3 +19,21 @@ assert(b.choose(14,5,spells,function(id)return id==2 end).name=="Hyoton: San")
 assert(not b.choose(11,1,spells,all))
 assert(not b.choose(1,5,spells,all))
 print("VanaFarm San burst checks passed")
+
+-- Recast-aware fallback across consecutive chains. Never wait for the preferred
+-- San if another valid element is ready now.
+local cd={[1]=30}
+assert(b.choose(13,5,spells,all,cd).name=="Huton: San")
+cd[3]=30
+assert(b.choose(13,5,spells,all,cd).name=="Raiton: San")
+cd[5]=30
+local none,why=b.choose(13,5,spells,all,cd)
+assert(not none and why=="unavailable")
+cd={[6]=25,[2]=0}
+assert(b.choose(10,5,spells,all,cd).name=="Hyoton: San")
+cd={[6]=2,[2]=30}
+local sp,reason,wait=b.choose(10,5,spells,all,cd)
+assert(not sp and reason=="cooldown" and wait==2)
+assert(b.choose(10,5,spells,all,{}).name=="Suiton: San")
+assert(not b.choose(11,5,spells,all,{[1]=30})) -- no second San for Fusion
+print("Consecutive skillchain recast fallback checks passed")

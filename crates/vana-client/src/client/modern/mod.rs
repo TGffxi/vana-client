@@ -1856,7 +1856,9 @@ impl<'a> Panels<'a> {
                 .filter(|(k, _)| mobile_hud::corner(k).is_some() && k.as_str() != id)
                 .map(|(_, r)| *r).collect();
             // The first pass has an estimate; later frames have the real drawn bounds.
-            mobile_hud::place(screen, measured, mobile_hud::corner(id).unwrap(), &others)
+            let corner = mobile_hud::corner(id).unwrap();
+            mobile_hud::place(screen, measured, corner, &others)
+                .or_else(|| mobile_hud::least_overlap(screen, measured, corner, &others))
                 .or_else(|| Some(on_screen(Rect::from_min_size(self.resolve(key, &place, h), measured), screen)))
         } else { None };
         let at = o.at.or(managed_at).or_else(|| {

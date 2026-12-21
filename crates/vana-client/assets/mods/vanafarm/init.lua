@@ -15,11 +15,11 @@ local function refresh_san()
   end
 end
 local function choose_burst(chain,left)
-  if settings.get("burst_san")==false then return nil end
+  if settings.get("burst_san")==false then return nil,"disabled" end
   local recasts=(game.recasts() or {}).spells or {}
   return burst.choose(chain,left,san_spells,function(id)
-    return (recasts[id] or 0)<=0 and game.usable("spell",id)
-  end)
+    return game.usable("spell",id)
+  end,recasts)
 end
 local function plan(s,from,goal,within)
   return navigation.plan(s,from,goal,within,{floor=game.floor,raycast=game.raycast})

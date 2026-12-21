@@ -132,3 +132,20 @@ end)
 assert(a.kind=="mb" and a.target==7 and a.id==321 and not b.burst)
 assert(not bt(3.2,function()return true end,function()error("duplicate burst")end))
 print("VanaFarm session checks passed")
+
+-- The next skillchain uses another valid San when the first is cooling down.
+local repeat_sc=assert(M.start(p(0,0),20,44,0)); repeat_sc.target=7
+local function light(now)
+  M.note_action(repeat_sc,{actor=1,category=3,param=44,targets={{id=7,results={{miss=0,proc={kind=1}}}}}},now)
+end
+local choose=require("src.burst")
+local available={{id=1,element=0,cast=1.5,name="Katon: San"},{id=3,element=2,cast=1.5,name="Huton: San"}}
+local cds={}
+local function tick_mb(t)
+  return M.tick(repeat_sc,p(0,0,1,1000,7),{enemy},true,t,false,nil,function()return true end,
+    function(c,left)return choose.choose(c,left,available,function()return true end,cds)end)
+end
+light(1); assert(tick_mb(1.25).id==1)
+cds[1]=30; light(5); assert(tick_mb(5.25).id==3)
+cds[3]=1; light(10); assert(not tick_mb(10.25) and repeat_sc.state:find("recast"))
+cds[3]=0; assert(tick_mb(11.25).id==3)

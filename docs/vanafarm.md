@@ -11,3 +11,6 @@ Compared the EasyFarm fork's approach, fighting, target and weapon-skill state b
 
 ## 0.1.2 — combat and San burst
 The battle root alone no longer pauses an engaged session; real menus and prompts still pause it. Start releases this HUD's keyboard focus. Weapon skill selection is restricted to actual available weapon skills, displays TP and checked refusal reasons, and keeps bounded retries. Confirmed skillchains closed by the player on the same monster can trigger one learned, available, matching San ninjutsu if its cast fits a conservative burst window. Toggle **San Magic Burst** in the mod settings. No prediction or changes to combat rules. Existing stock 0.1.0/0.1.1 installs update; locally edited sources stay untouched. Mod remains manually enabled and started only on servers permitting it.
+
+## 0.1.3 — recast fallback
+Each confirmed self-closed skillchain checks every learned matching San spell using fresh recasts. A ready alternative wins immediately; waiting is bounded by the remaining burst window. No mismatched element or downgrade to Ni/Ichi. Bundled stock 0.1.2 sources also migrate automatically; no separate package or automatic permission grants.

@@ -17,12 +17,25 @@ function M.confirmed(results)
     if c then return c end
   end
 end
-function M.choose(chain,left,spells,usable)
-  if left<=0 then return end
+-- Return any compatible ready San before waiting for a preferred spell.
+-- If none is ready, report whether a recast could finish inside the window.
+function M.choose(chain,left,spells,usable,recasts)
+  if left<=0 then return nil,"expired" end
+  recasts=recasts or {}
+  local soon,compatible
   for _,el in ipairs(ELEMENTS[chain] or {}) do
     for _,s in ipairs(spells or {}) do
-      if s.element==el and s.cast+0.65<left and usable(s.id) then return s end
+      if s.element==el then
+        compatible=true
+        local cd=math.max(0,tonumber(recasts[s.id]) or 0)
+        if s.cast+0.65<left then
+          if cd==0 and usable(s.id) then return s,"ready" end
+          if cd>0 and cd+s.cast+0.65<left and (not soon or cd<soon) then soon=cd end
+        end
+      end
     end
   end
+  if soon then return nil,"cooldown",soon end
+  return nil,compatible and "unavailable" or "no matching San"
 end
 return M

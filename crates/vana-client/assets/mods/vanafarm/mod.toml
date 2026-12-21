@@ -1,5 +1,5 @@
 name = "VanaFarm"
-version = "0.1.2"
+version = "0.1.3"
 description = "Optional fixed-area combat assistance for servers permitting automated combat. Start manually; no automatic enable, packet access or changes to combat rules."
 permissions = ["automation"]
 

@@ -179,11 +179,19 @@ function M.tick(s,p,entities,ready,now,blocked,plan,ws_ready,choose_burst)
       if b.target~=s.target or now>=b.until_at then
         s.burst=nil
       elseif choose_burst then
-        local sp=choose_burst(b.chain,b.until_at-now)
+        local sp,reason,wait=choose_burst(b.chain,b.until_at-now)
         if sp then
           s.burst=nil
           s.state="Magic Burst: "..sp.name
           return {kind="mb",id=sp.id,target=s.target,heading=face}
+        elseif reason=="cooldown" and wait then
+          -- A compatible spell can still finish inside the confirmed burst window.
+          -- Re-evaluate every tick, including all alternative elements.
+          s.state=("Magic Burst: recast %.1fs"):format(wait)
+          return
+        elseif reason then
+          s.burst=nil
+          s.state="Magic Burst: "..reason
         end
       end
     end
