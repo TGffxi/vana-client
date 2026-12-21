@@ -574,6 +574,8 @@ fn input(ui: &mut Ui, m: &Modern, v: &InputView, t: f32, size: f32, r: Rect) {
     }
     let (top, bottom) = (r.center().y - size * 0.55, r.center().y + size * 0.55);
     m.ime_caret.set(Some(Rect::from_min_max(pos2(caret_x, top), pos2(caret_x + 2.0, bottom))));
+    #[cfg(target_os = "android")]
+    m.world_ime.set(Some(super::super::LobbyImeHint { rect: r, retap: resp.clicked() }));
     // An IME's composition at the caret, underlined, over what follows it.
     if !v.preedit.is_empty() {
         let g = ui.fonts_mut(|f| f.layout_no_wrap(v.preedit.clone(), font.clone(), m.theme.color("text")));

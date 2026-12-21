@@ -123,3 +123,7 @@ two-stick interface, not a new gamepad analog-axis driver.
 Touch Controls 2.1 is bundled and upgraded by the APK; do not install the older upstream Touch Controls update
 over it. The game files, mod data and existing enabled switch are kept. Real-device touch and IME behavior still
 needs validation.
+
+## Android keyboard (1.0.19)
+
+The native Android keyboard is requested when chat or an editable menu field opens, and again when a focused field is tapped after dismissing it. It is not requested just because a list or controller settings owns navigation keys. Closing the text field releases the IME. Android Back retains the original FFXI software keyboard fallback; if the system keyboard is dismissed, use Back again or the controller keyboard shortcut to open that fallback. Native menu input receives committed text, including composed characters. Real-device verification is required; Android keyboard behavior varies by input method and device.

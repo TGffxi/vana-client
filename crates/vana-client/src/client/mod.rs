@@ -512,6 +512,33 @@ fn typing_elsewhere(w: &World) -> bool {
         || modern::config_finding(w)
 }
 
+/// The Android system keyboard follows editable text, not every window that owns navigation keys.
+#[cfg(target_os = "android")]
+fn world_ime_target(w: &World) -> Option<android_ime::Target> {
+    let menu = event::input(w).is_some()
+        || w.map.as_ref().is_some_and(|m| m.typing())
+        || post::typing(w)
+        || searchmenu::typing(w)
+        || linkshell::typing(w)
+        || seacom::typing(w)
+        || macroedit::typing(w)
+        || faqmain::typing(w)
+        || polmail::composing(w)
+        || w.lua.typing()
+        || w.voice.typing()
+        || (w.modern && w.scan_typing)
+        || (w.modern && w.full_log.is_some() && w.log_find.is_some())
+        || modern::gm_editing_text(w)
+        || modern::mods_editing_text(w)
+        || modern::config_finding(w)
+        || w.list_search.is_some();
+    android_ime::target(
+        w.ui_hidden || w.downloading.is_some() || w.swkbd.is_some() || w.ctx_menu_open,
+        menu,
+        w.typing,
+    )
+}
+
 /// A window that has the focus or blocks targeting (FUN_101585f0's T+0x74 bit 0 / T+0x6a; ours the open windows).
 fn world_window_open(w: &World) -> bool {
     w.action_menu.is_some() || window_over_actions(w)
@@ -1005,6 +1032,7 @@ pub(crate) struct LobbyIme {
 }
 
 #[cfg(target_os = "android")]
+#[derive(Clone, Copy)]
 pub(crate) struct LobbyImeHint {
     pub rect: egui::Rect,
     pub retap: bool,
@@ -2962,6 +2990,18 @@ fn world_hud(
     world.fe_menu = gu.layout(celestite::MAIN).is_some();
     let taken = scrollbar::frame(gu, world, input);
     let input = taken.as_ref().unwrap_or(input);
+    #[cfg(target_os = "android")]
+    let converted = if world_ime_target(world) == Some(android_ime::Target::Menu)
+        && input.events.iter().any(|e| matches!(e, egui::Event::Ime(egui::ImeEvent::Commit(_))))
+    {
+        let mut copy = UiInput { events: input.events.clone(), ..*input };
+        android_ime::menu_commits(&mut copy.events);
+        Some(copy)
+    } else {
+        None
+    };
+    #[cfg(target_os = "android")]
+    let input = converted.as_ref().unwrap_or(input);
     // A middle click is this frame's only: one made while the HUD is down (downloading, hidden) is dropped.
     let middle = std::mem::take(&mut world.middle_click);
     // FUN_1022eca0: keytops3 165 + (n >> 2) % 5 at (W - 234, H - 48 + 8 - min(2n, 8)), y scale min(n / 4, 1), n
@@ -16463,6 +16503,8 @@ impl App {
             self.lobby_ime.set(None);
             if let Some(m) = self.modern.as_mut() {
                 m.lobby_ime.set(None);
+                m.world_ime.set(None);
+                m.ime_caret.set(None);
             }
         }
         // Config-tool 0037 / 0038: the UI is laid out at its size and stretched to the window.
@@ -19883,8 +19925,37 @@ impl App {
             });
         }
         #[cfg(target_os = "android")]
-        if matches!(&self.phase, Phase::World(_)) {
-            platform.ime = None;
+        if let Phase::World(w) = &self.phase {
+            let target = world_ime_target(w);
+            let hint = self.modern.as_ref().and_then(|m| m.world_ime.take());
+            let (ppp, k) = (ctx.pixels_per_point(), self.ui_k);
+            let chat_caret = if w.modern {
+                self.modern.as_ref().and_then(|m| m.ime_caret.take())
+            } else {
+                w.ime_at.take().map(|r| egui::Rect::from_min_size(
+                    egui::pos2(r[0] / k.0 / ppp, r[1] / k.1 / ppp),
+                    egui::vec2(r[2] / k.0 / ppp, r[3] / k.1 / ppp),
+                ))
+            };
+            let caret = match target {
+                Some(android_ime::Target::Chat) => chat_caret,
+                Some(android_ime::Target::Menu) => hint.as_ref().map(|h| h.rect),
+                None => None,
+            };
+            if w.swkbd.is_some() || w.ui_hidden || w.downloading.is_some() {
+                // The game's own keyboard remains a manual fallback; never open both.
+                platform.ime = None;
+            } else if platform.ime.is_none() {
+                platform.ime = android_ime::output(target, caret, ctx.content_rect());
+            }
+            // Android can dismiss its keyboard independently of egui's allowed-state cache.
+            // Re-tapping a real field explicitly requests show again without resetting composition.
+            let retap = hint.as_ref().is_some_and(|h| h.retap)
+                || (!w.modern && target.is_some()
+                    && self.touch_pointer.tapped() && ctx.input(|i| i.pointer.primary_clicked()));
+            if target.is_some() && platform.ime.is_some() && gfx.egui_state.allow_ime() && retap {
+                gfx.window.set_ime_allowed(true);
+            }
         }
         // The open chat line takes an IME (ours): its caret places the candidate window; closed, the IME is off.
         #[cfg(not(target_os = "android"))]
@@ -23317,6 +23388,8 @@ pub fn run(mut cfg: Config, drive: Drive) -> Result<()> {
 
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(any(target_os = "android", test))]
+mod android_ime;
 #[cfg(target_os = "android")]
 pub(crate) use android::{
     android_activity_ptr, android_block_reentry, android_event_loop_running, android_resume_after_activity,

@@ -95,6 +95,7 @@ jobs:
         run: |
           cargo test -p vana-client --profile ci-test --locked touch_gesture:: -- --nocapture
           cargo test -p vana-client --profile ci-test --locked touch_scroll_tests -- --nocapture
+          cargo test -p vana-client --profile ci-test --locked android_ime:: -- --nocapture
           cargo test -p vana-client --profile ci-test --locked modern:: -- --nocapture
           cargo test -p vana-client --profile ci-test --locked touch_controls_default_tests -- --nocapture
           cargo test -p vana-client --profile ci-test --locked gear_engines_are_mutually_exclusive -- --nocapture

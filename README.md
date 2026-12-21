@@ -21,8 +21,9 @@ A native ARM64 Android adaptation of [lenonk/vana-client](https://github.com/len
 | Gearshift 0.2.21 | Integrated source with GearSwap, LuAshitacast, Ashitacast XML and Spellcast profile support, compatibility adapters and automatic gear-set builder; improved selection of owned augmented copies. Install/load separately as needed. |
 | VanaGear 0.1.19 | Optional bundled alternative for Vanadreams, gear-set building and automatic equipment changes, corrected owned/bag/augment matching. Gearshift and vc-vanagear cannot be loaded together. |
 | Additional addon fixes | Hotbar key reassignment, compact overlay scaling and subjob settling; completion-log quest filtering; case-insensitive protection of game-command aliases; retail macro import title/copy feedback. These source integrations are not a claim that every modified standard mod is preinstalled or served by every download catalogue. |
+| Android text input | Version 1.0.19 restores the native Android system keyboard for chat and actual menu text fields, with the FFXI software keyboard retained as a fallback. |
 | Signed updates | Dedicated application identity `org.vanaclient.tgffxi`, increasing version codes, permanent certificate pin, signed-only APK publishing, strict signature/package verification and downloadable SHA-256 checksum. |
-| Touch reliability update | The 1.0.18 candidate separates taps from swipes, retains one finger owner, suppresses touch jitter and focus warps, corrects scroll direction/row travel, and disables kinetic menu scrolling and rubber-band bounce on Android. Release publication is gated by CI; real-device validation remains necessary. |
+| Touch reliability update | Version 1.0.18 separates taps from swipes, retains one finger owner, suppresses touch jitter and focus warps, corrects scroll direction/row travel, and disables kinetic menu scrolling and rubber-band bounce on Android. Release publication is gated by CI; real-device validation remains necessary. |
 
 ## Releases and installation
 

@@ -91,10 +91,14 @@ pub use config::{
 };
 use egui::{Color32, Context, FontFamily, FontId, Id, LayerId, Order, Pos2, Rect, Sense, Shape, Ui, Vec2, pos2, vec2};
 pub use gmwin::{events as gm_events, takes_keys as gm_takes_keys};
+#[cfg(target_os = "android")]
+pub(super) use gmwin::editing_text as gm_editing_text;
 pub use journal::key as journal_key;
 pub use lists::key as magic_key;
 pub use macros::key as macro_key;
 pub use modmgr::{ModMgr, events as mods_events, open as open_mods, takes_keys as mods_takes_keys};
+#[cfg(target_os = "android")]
+pub(super) use modmgr::editing_text as mods_editing_text;
 pub use padwin::{events as pad_events, takes_keys as pad_takes_keys};
 pub use retail::Source as RetroSource;
 pub use skin::{Skin, of as skin_of};
@@ -241,6 +245,8 @@ pub struct Modern {
     pub ime_caret: std::cell::Cell<Option<egui::Rect>>,
     #[cfg(target_os = "android")]
     pub(crate) lobby_ime: std::cell::Cell<Option<super::LobbyImeHint>>,
+    #[cfg(target_os = "android")]
+    pub(super) world_ime: std::cell::Cell<Option<super::LobbyImeHint>>,
     chat_menu: std::cell::RefCell<Option<chatsel::Menu>>,
     chat_act: std::cell::RefCell<Option<chatsel::Act>>,
     /// The open right-click menu on an item, a party row or an actor (ctxmenu.rs).
@@ -337,6 +343,8 @@ impl Modern {
             ime_caret: Default::default(),
             #[cfg(target_os = "android")]
             lobby_ime: Default::default(),
+            #[cfg(target_os = "android")]
+            world_ime: Default::default(),
             chat_menu: Default::default(),
             chat_act: Default::default(),
             ctx_menu: Default::default(),
