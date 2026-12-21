@@ -78,7 +78,7 @@ assert(a.kind=="run" and a.x==9 and chase.origin.x==0)
 a=tick(chase,p(7,0,1,1000,7),{e(7,9,0,1,2)},2)
 assert(a.kind=="stop")
 a=tick(chase,p(7,0,1,1000,7),{e(7,9,0,1,2)},3)
-assert(a.kind=="ws" and a.heading==0)
+assert(a.kind=="ws" and a.heading==nil)
 tick(chase,p(7,0,1,1000,7),{e(7,21,0,1,14)},4)
 assert(not chase.active)
 -- Accept only an in-area replacement already attacking/claimed by us after previous death.
@@ -129,7 +129,7 @@ assert(b.burst and b.burst.chain==11 and b.ws_tries==0)
 a=bt(3,function()return true end,function(chain,left)
   assert(chain==11 and left>5); return {id=321,name="Katon: San"}
 end)
-assert(a.kind=="mb" and a.target==7 and a.id==321 and not b.burst)
+assert(a.kind=="mb" and a.target==7 and a.id==321 and a.chain==11 and a.until_at==2.4+8.5 and a.heading==nil and not b.burst)
 assert(not bt(3.2,function()return true end,function()error("duplicate burst")end))
 print("VanaFarm session checks passed")
 
@@ -159,3 +159,16 @@ pm.heading=0
 assert(not tick(prepare,pm,{e(7,1,0,1)},1.1))
 pa=tick(prepare,pm,{e(7,1,0,1)},1.25)
 assert(pa.kind=="ws" and pa.heading==nil and prepare.ws_tries==1)
+
+-- MB facing correction retains the confirmed burst until the next update.
+local bm=assert(M.start(p(0,0),20,44,0));bm.target=7
+local pm2=p(0,0,1,1000,7);pm2.heading=math.pi
+M.note_action(bm,{actor=1,category=3,param=44,targets={{id=7,results={{miss=0,proc={kind=1}}}}}},1)
+local function mbtick(t)
+  return M.tick(bm,pm2,{enemy},true,t,false,nil,function()return true end,
+    function(c,left)return choose.choose(c,left,available,function()return true end,{})end)
+end
+assert(mbtick(1.25).kind=="turn" and bm.burst)
+pm2.heading=0
+local ma=mbtick(1.5)
+assert(ma.kind=="mb" and ma.heading==nil and not bm.burst)

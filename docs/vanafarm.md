@@ -17,3 +17,6 @@ Each confirmed self-closed skillchain checks every learned matching San spell us
 
 ## 0.1.4 — weapon skill dispatch
 The EasyFarm reference (BattleState, Executor, AbilityMapper and BattleAbility) uses the normal game command after checking TP and positioning. VanaFarm now independently uses the normal typed-command interface with the current target, after verifying the selected skill, target, TP, and action readiness again. Facing is completed in a separate update when needed. The previous native ability wrapper remains unchanged for other mods. Native WS command logging distinguishes parsing, target resolution and submission. No claim that this alone fixes a native crash without a device crash trace. San handling is unchanged. Reference: https://github.com/EasyFarm/EasyFarm/blob/master/EasyFarm/Classes/Executor.cs
+
+## 0.1.5 — Magic Burst text command
+Both WS and San use the ordinary typed-command path. Before submitting /ma, VanaFarm rechecks target, San element, cast duration, deadline, recast and usability. Facing correction is separate. Stock 0.1.4 is upgraded in place. No renderer or permission changes.

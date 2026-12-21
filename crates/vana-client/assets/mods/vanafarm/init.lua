@@ -89,12 +89,27 @@ local function dispatch(a)
       -- No redundant target switch, native ability wrapper or simultaneous turn.
       commands.run(line)
       status="WS submitted: "..line
+    elseif a.kind=="mb" then
+      local record=res.spell(a.id)
+      local en=res.name("spell",a.id,"en") or (record and record.name)
+      local recasts=(game.recasts() or {}).spells or {}
+      local usable=game.usable("spell",a.id)
+      local line,why=burst.prepare(a,game.player(),game.action_ready(),record,en,recasts[a.id],usable,clock())
+      if not line then
+        -- A recast/readiness change can still leave time for an alternative San.
+        if (why=="recast changed" or why=="action pending") and clock()<a.until_at then
+          current.burst={target=a.target,chain=a.chain,until_at=a.until_at}
+        end
+        status="MB deferred: "..why
+        return
+      end
+      commands.run(line)
+      status="MB submitted: "..line
     else
       if a.heading then actions.turn(a.heading) end
       if a.kind=="run" then actions.run_to(a.x,a.z,a.within)
       elseif a.kind=="stop" then actions.stop()
-      elseif a.kind=="attack" then actions.attack(a.target)
-      elseif a.kind=="mb" then actions.cast(a.id,a.target) end
+      elseif a.kind=="attack" then actions.attack(a.target) end
     end
   end)
   if not ok then

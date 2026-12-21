@@ -37,3 +37,19 @@ assert(not sp and reason=="cooldown" and wait==2)
 assert(b.choose(10,5,spells,all,{}).name=="Suiton: San")
 assert(not b.choose(11,5,spells,all,{[1]=30})) -- no second San for Fusion
 print("Consecutive skillchain recast fallback checks passed")
+
+-- Test the final command, not only the selected spell.
+local a={id=1,target=77,chain=13,until_at=10}
+local p={status=1,target=77,main_target=77}
+local r={id=1,name="Katon: San",cast_time=1.5}
+assert(b.prepare(a,p,true,r,"Katon: San",0,true,5)=='/ma "Katon: San" <t>')
+assert(not b.prepare(a,p,true,r,"Katon: San",3,true,5))
+assert(not b.prepare(a,p,true,r,"Katon: San",0,true,9))
+assert(not b.prepare(a,p,false,r,"Katon: San",0,true,5))
+assert(not b.prepare(a,p,true,r,"Katon: San",0,false,5))
+assert(not b.prepare(a,p,true,r,"Hyoton: San",0,true,5))
+assert(not b.prepare(a,p,true,r,"Katon: Ni",0,true,5))
+p.target=78; assert(not b.prepare(a,p,true,r,"Katon: San",0,true,5)); p.target=77
+p.main_target=78; assert(not b.prepare(a,p,true,r,"Katon: San",0,true,5)); p.main_target=77
+r.name="Localized Katon"; assert(b.prepare(a,p,true,r,"Katon: San",0,true,5)=='/ma "Localized Katon" <t>')
+print("VanaFarm checked magic burst text command passed")
