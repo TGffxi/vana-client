@@ -27,6 +27,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Validate release version and signing configuration
         id: version
         env:
@@ -68,7 +70,17 @@ jobs:
         with:
           targets: aarch64-linux-android
       - name: Host regression test dependencies
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpipewire-0.3-dev libclang-dev libasound2-dev libudev-dev pkg-config
+        run: |
+          set -euo pipefail
+          if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
+            opts=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          else
+            opts=(-o Dir::Etc::sourcelist=/etc/apt/sources.list -o Dir::Etc::sourceparts=-)
+          fi
+          sudo apt-get "${opts[@]}" -o Acquire::Retries=3 update
+          sudo apt-get "${opts[@]}" -o Acquire::Retries=3 install -y --no-install-recommends libpipewire-0.3-dev libclang-dev libasound2-dev libudev-dev pkg-config lua5.4
+      - name: Verify unchanged renderer
+        run: git diff --exit-code 6773b668b1a6ec0b1e736909d78b4762a1b760e8 HEAD -- crates/vana-client/src/render crates/vana-client/src/fx Cargo.lock crates/vana-client/Cargo.toml
       - uses: Swatinem/rust-cache@v2
       - name: UI recovery, login geometry and bundled touch upgrade tests
         run: |
@@ -77,15 +89,25 @@ jobs:
           cargo test -p vana-client --profile ci-test --locked android_touch_controls_auto_installs_enables_and_grants -- --nocapture
       - name: Touch Controls regression tests
         run: |
-          sudo apt-get install -y --no-install-recommends lua5.4
           cd crates/vana-client/assets/touch-controls
           lua5.4 tests/cancel.lua
+      - name: Touch scroll and native UI regression tests
+        run: |
+          cargo test -p vana-client --profile ci-test --locked touch_gesture:: -- --nocapture
+          cargo test -p vana-client --profile ci-test --locked touch_scroll_tests -- --nocapture
+          cargo test -p vana-client --profile ci-test --locked modern:: -- --nocapture
+          cargo test -p vana-client --profile ci-test --locked touch_controls_default_tests -- --nocapture
+          cargo test -p vana-client --profile ci-test --locked gear_engines_are_mutually_exclusive -- --nocapture
       - name: Gearshift compatibility tests
         env:
           VANA_MOD_TEST: gearshift
         run: |
           cargo test -p vana-client --profile ci-test --locked mod_tests -- --nocapture
           cargo test -p vana-client --profile ci-test --locked repo_commands_declared -- --nocapture
+      - name: VanaGear regression tests
+        env:
+          VANA_MOD_TEST: vc-vanagear
+        run: cargo test -p vana-client --profile ci-test --locked mod_tests -- --nocapture
       - name: NDK
         run: |
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
@@ -137,5 +159,5 @@ jobs:
         run: |
           set -euo pipefail
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "VanaClient Android $VERSION" --notes "TGffxi Android release $VERSION. Signed ARM64 APK. Source: $GITHUB_SHA." \
+            --title "VanaClient Android $VERSION" --notes-file "docs/releases/android-$VERSION.md" \
             target/assets/vana-client-android-aarch64.apk target/assets/SHA256SUMS.txt
